@@ -1,8 +1,9 @@
 // Arma una versión del agente: el instalador firmado, su firma y el latest.json del
 // updater, en release/<versión>/. No sube nada: eso es `npm run release:upload`.
 //
-// Las versiones que se publican salen de CI (firmadas por SignPath) con
-// `npm run release:from-ci`; esto queda para pruebas (el instalador no tiene firma de Windows).
+// El instalador no tiene firma de Windows (SmartScreen avisa y Smart App Control lo bloquea):
+// a los amigos el agente les llega por la Microsoft Store (`npm run msix`). Esto queda para
+// quien lo instale a mano y para el updater de esas instalaciones.
 //
 // Necesita, en el entorno de la terminal (NUNCA en un archivo del repo):
 //   SHIBALS_SERVER_URL                  https://… del server (queda fija dentro del agente)

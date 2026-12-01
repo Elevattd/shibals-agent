@@ -1,6 +1,6 @@
 // Lo común de armar una versión del agente: la versión, la URL del server, las
-// notas, el nombre del instalador y el latest.json del updater. Lo usan `npm run release` (todo
-// en esta PC) y `npm run release:from-ci` (el instalador firmado por SignPath). Funciones puras:
+// notas, el nombre del instalador y el latest.json del updater. Lo usa `npm run release` (todo
+// en esta PC); `npm run msix` usa la versión y la URL del server. Funciones puras:
 // reciben el texto de los archivos y cortan con un ReleaseError, que el script muestra.
 
 /** El instalador "pro" tiene que pesar menos de esto. */
