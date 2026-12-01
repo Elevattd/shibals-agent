@@ -8,6 +8,12 @@ Todos los cambios notables de `shibals-agent` (el agente de PC) se anotan acá. 
 
 ### Agregado
 
+- Armar la partida desde el celular: lee las colas disponibles del cliente (una vez por
+  sesión) y los amigos conectados (solo cuando se piden), crea el lobby de una cola o una
+  personalizada de cuatro plantillas fijas, elige las dos líneas, invita amigos y busca o
+  cancela la búsqueda. Solo acepta colas y amigos que leyó él mismo: los amigos salen con un id
+  opaco al azar y el `summonerId` nunca sale de la PC. Sigue el lobby por su evento (solo llega
+  estando en un lobby) y no escucha el chat.
 - Agente de bandeja en Rust + Tauri 2: arranca sin ventana, en modo eficiencia de
   Windows y con prioridad baja. Ícono gris sin cliente, verde conectado y verde oscuro en
   partida; menú con "Diagnóstico" y "Salir".

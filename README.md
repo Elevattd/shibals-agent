@@ -17,18 +17,24 @@ Solo ejecuta una **lista blanca** de comandos tipados (`AgentCommand` en
 - Aceptar o rechazar la partida encontrada, y aceptarla sola si se activa auto-aceptar.
 - En la selección de campeones: marcar y confirmar bans y picks, hechizos, una página de runas
   propia llamada "Shibals", skins y chromas desbloqueados y las runas recomendadas del cliente.
-- Contarle al celular el estado: si el cliente está abierto, la fase y la selección de campeones.
+- Armar la partida: crear el lobby de una cola que ofrece el cliente o una personalizada de cuatro
+  plantillas fijas, elegir las dos líneas, invitar amigos conectados y buscar o cancelar.
+- Contarle al celular el estado: si el cliente está abierto, la fase, el lobby y la selección de
+  campeones.
 
 ## Qué **no** hace
 
 - **Nada dentro de la partida.** No lee ni toca el juego, no hay overlay ni nada en la memoria
   del juego: mientras se juega, el agente duerme.
 - **No es un proxy del LCU.** Nunca reenvía un método o una ruta del cliente que llegue por la
-  red: cada comando es un tipo cerrado con su ruta fija. No toca tienda, RP/BE, amigos, chat ni
-  la cuenta.
-- No manda fuera de la PC la clave del LCU, ni nombres, ni ids de la cuenta de Riot: solo el
-  nombre de la PC (al vincularla) y los ids que necesita el celular (campeones, posiciones,
-  runas, hechizos, skins).
+  red: cada comando es un tipo cerrado con su ruta fija. No toca tienda, RP/BE, chat ni la
+  cuenta. De los amigos solo lee la lista (cuando el dueño la pide) e invita al lobby a los que
+  elige; una cola o un amigo que no leyó él mismo nunca llega al cliente.
+- No manda fuera de la PC la clave del LCU ni ids de la cuenta de Riot (`puuid`, `summonerId`):
+  solo el nombre de la PC (al vincularla), los ids que necesita el celular (campeones,
+  posiciones, runas, hechizos, skins, colas) y los Riot ID de los miembros del lobby y de los
+  amigos conectados, estos últimos solo cuando el dueño los pide para invitar (cada amigo va con
+  un id opaco al azar).
 - No manda telemetría: solo habla con el cliente de LoL y con el server para el que se compiló.
 
 ## Firma de código

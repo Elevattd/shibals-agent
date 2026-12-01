@@ -8,6 +8,12 @@ All notable changes to `shibals-agent` (the PC agent) are recorded here. The for
 
 ### Added
 
+- Set up the game from the phone: reads the client's available queues (once per session) and
+  online friends (only on request), creates a queue lobby or a custom game from four fixed
+  templates, sets both roles, invites friends and starts or cancels matchmaking. It only accepts
+  queues and friends it read itself: friends go out with a random opaque id and the
+  `summonerId` never leaves the PC. It follows the lobby through its event (only fired while in a
+  lobby) and does not listen to chat.
 - Tray agent in Rust + Tauri 2: starts with no window, in Windows efficiency mode and
   at low priority. Grey icon with no client, green when connected and dark green in game; menu
   with "Diagnóstico" (diagnostics) and "Salir" (quit).
