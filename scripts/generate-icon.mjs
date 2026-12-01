@@ -1,4 +1,5 @@
-// Dibuja el ícono del agente y lo guarda como app/icons/icon.ico (16, 32, 48 y 256 px).
+// Dibuja el ícono del agente y lo guarda como app/icons/icon.ico (16, 32, 48 y 256 px) y como
+// los PNG del paquete de la Microsoft Store (app/msix/Assets/).
 // PLACEHOLDER: el mismo "SL" dorado de la PWA (shibals-web/scripts/generate-icons.mjs), hasta
 // que se elija el logo. Sin dependencias: rasteriza con funciones de distancia y escribe PNG e
 // ICO a mano (un ICO puede llevar PNG adentro desde Windows Vista).
@@ -7,6 +8,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const OUT = new URL('../app/icons/', import.meta.url);
+const MSIX_ASSETS = new URL('../app/msix/Assets/', import.meta.url);
+/** Los logos que pide el manifiesto MSIX, con su tamaño. */
+const MSIX_LOGOS = { 'Square44x44Logo.png': 44, 'Square150x150Logo.png': 150, 'StoreLogo.png': 50 };
 /** Fondo casi negro de la PWA. */
 const BG = [11, 13, 18];
 /** Brillo frío detrás de las letras. */
@@ -156,3 +160,8 @@ function ico(images) {
 mkdirSync(OUT, { recursive: true });
 writeFileSync(new URL('icon.ico', OUT), ico(SIZES.map((size) => ({ size, data: render(size) }))));
 console.log('app/icons/icon.ico');
+mkdirSync(MSIX_ASSETS, { recursive: true });
+for (const [name, size] of Object.entries(MSIX_LOGOS)) {
+  writeFileSync(new URL(name, MSIX_ASSETS), render(size));
+  console.log(`app/msix/Assets/${name}`);
+}

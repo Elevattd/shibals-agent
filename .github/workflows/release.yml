@@ -1,17 +1,13 @@
-# Compila el agente y lo firma con SignPath. Deja el instalador firmado como artifact;
-# la firma del updater la hace el usuario en su PC (`npm run release:from-ci`), así la clave
-# privada nunca llega acá.
+# Arma el paquete MSIX del agente para la Microsoft Store (`npm run msix`) y lo deja como
+# artifact. No se firma acá: la Store firma el paquete al publicarlo. Se sube a mano en Partner
+# Center (la app → Envío → Paquetes).
 #
-# SignPath solo firma artifacts subidos por el workflow, así que no se firma "en el momento":
-# scripts/signpath-sign.ps1 (el signCommand de Tauri, app/tauri.ci.conf.json) junta cada binario
-# sin firmar y, en la pasada siguiente, lo cambia por su versión firmada (mismo hash). Son tres
-# pasadas porque el desinstalador lleva adentro los plugins: se puede juntar recién cuando ellos
-# ya están firmados. Cada pedido a SignPath espera la aprobación manual del usuario.
-#
-# Configuración del repo (Settings → Secrets and variables → Actions):
-#   secret   SIGNPATH_API_TOKEN
-#   variable SHIBALS_SERVER_URL, SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
-#            SIGNPATH_SIGNING_POLICY_SLUG, SIGNPATH_ARTIFACT_CONFIGURATION_SLUG
+# Configuración del repo (Settings → Secrets and variables → Actions → Variables; ninguna es
+# secreta, salen de Partner Center → la app → Identidad del producto):
+#   SHIBALS_SERVER_URL                    dirección del server que queda fija en el agente
+#   SHIBALS_MSIX_IDENTITY_NAME            Package/Identity/Name
+#   SHIBALS_MSIX_PUBLISHER                Package/Identity/Publisher (CN=…)
+#   SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME   Package/Properties/PublisherDisplayName
 name: release
 
 on:
@@ -21,20 +17,20 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  build:
+  msix:
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
     env:
       SHIBALS_SERVER_URL: ${{ vars.SHIBALS_SERVER_URL }}
-      SHIBALS_SIGN_DIR: ${{ github.workspace }}\signing
-      CI_CONFIG: app/tauri.ci.conf.json
+      SHIBALS_MSIX_IDENTITY_NAME: ${{ vars.SHIBALS_MSIX_IDENTITY_NAME }}
+      SHIBALS_MSIX_PUBLISHER: ${{ vars.SHIBALS_MSIX_PUBLISHER }}
+      SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME }}
     defaults:
       run:
         shell: pwsh
@@ -50,11 +46,13 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "El tag $env:GITHUB_REF_NAME no coincide con package.json ($version)."
           }
-          if ([string]::IsNullOrWhiteSpace($env:SHIBALS_SERVER_URL)) {
-            throw 'Falta la variable SHIBALS_SERVER_URL del repo.'
+          foreach ($name in 'SHIBALS_SERVER_URL', 'SHIBALS_MSIX_IDENTITY_NAME', 'SHIBALS_MSIX_PUBLISHER', 'SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Falta la variable $name del repo."
+            }
           }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "installer=target/release/bundle/nsis/Shibals_${version}_x64-setup.exe" >> $env:GITHUB_OUTPUT
+          "package=target/msix/Shibals_$version.0_x64.msix" >> $env:GITHUB_OUTPUT
+          "name=Shibals_$version.0_x64" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -72,70 +70,13 @@ jobs:
           npm ci
           npm --prefix ui ci
 
-      - name: Pasada 1 — compilar y juntar el agente y los plugins
-        run: npx tauri build --bundles nsis --config $env:CI_CONFIG
+      - name: Armar el paquete
+        run: npm run msix
 
-      - name: Pendientes de la pasada 1
-        id: round1
-        run: ./scripts/signpath-pending.ps1 -Directory $env:SHIBALS_SIGN_DIR -Installer "${{ steps.version.outputs.installer }}" -Round 1
-
-      - name: Firmar la pasada 1
-        if: steps.round1.outputs.count != '0'
-        uses: ./.github/actions/signpath-sign
-        with:
-          name: signpath-round-1
-          path: ${{ steps.round1.outputs.path }}
-          output: ${{ env.SHIBALS_SIGN_DIR }}\signed
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-
-      - name: Pasada 2 — empaquetar con lo firmado y juntar el desinstalador
-        run: npx tauri bundle --bundles nsis --config $env:CI_CONFIG
-
-      - name: Pendientes de la pasada 2
-        id: round2
-        run: ./scripts/signpath-pending.ps1 -Directory $env:SHIBALS_SIGN_DIR -Installer "${{ steps.version.outputs.installer }}" -Round 2
-
-      - name: Firmar la pasada 2
-        if: steps.round2.outputs.count != '0'
-        uses: ./.github/actions/signpath-sign
-        with:
-          name: signpath-round-2
-          path: ${{ steps.round2.outputs.path }}
-          output: ${{ env.SHIBALS_SIGN_DIR }}\signed
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-
-      - name: Pasada 3 — empaquetar con todo firmado
-        run: npx tauri bundle --bundles nsis --config $env:CI_CONFIG
-
-      - name: Pendientes de la pasada 3
-        id: round3
-        run: ./scripts/signpath-pending.ps1 -Directory $env:SHIBALS_SIGN_DIR -Installer "${{ steps.version.outputs.installer }}" -Round 3
-
-      - name: No tiene que quedar nada sin firmar
-        if: steps.round3.outputs.count != '0'
-        run: throw 'Quedaron binarios sin firmar después de la pasada 3 (¿no compila igual dos veces?).'
-
-      - name: Juntar el instalador
-        run: |
-          $out = Join-Path $env:SHIBALS_SIGN_DIR 'installer'
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Copy-Item "${{ steps.version.outputs.installer }}" (Join-Path $out 'Shibals-Setup-${{ steps.version.outputs.version }}.exe')
-
-      - name: Firmar el instalador
-        uses: ./.github/actions/signpath-sign
-        with:
-          name: signpath-installer
-          path: ${{ env.SHIBALS_SIGN_DIR }}\installer
-          output: ${{ env.SHIBALS_SIGN_DIR }}\signed-installer
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-
-      - name: Verificar las firmas (instalador y lo de adentro)
-        run: ./scripts/verify-installer-signatures.ps1 -Installer (Join-Path $env:SHIBALS_SIGN_DIR 'signed-installer\Shibals-Setup-${{ steps.version.outputs.version }}.exe')
-
-      - name: Subir el instalador firmado
+      - name: Subir el paquete
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Shibals-Setup-${{ steps.version.outputs.version }}
-          path: ${{ env.SHIBALS_SIGN_DIR }}\signed-installer\Shibals-Setup-${{ steps.version.outputs.version }}.exe
+          name: ${{ steps.version.outputs.name }}
+          path: ${{ steps.version.outputs.package }}
           if-no-files-found: error
           retention-days: 30
