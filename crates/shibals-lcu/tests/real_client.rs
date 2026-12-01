@@ -202,3 +202,35 @@ async fn lee_el_mapa_y_las_runas_recomendadas_del_cliente_real() {
         "en top tienen que ser las de top, no las de soporte"
     );
 }
+
+/// Solo lectura: las colas disponibles, los amigos invitables y el lobby actual (si hay).
+#[tokio::test]
+async fn lee_las_colas_los_amigos_y_el_lobby_del_cliente_real() {
+    if !enabled() {
+        eprintln!("salteado: correr con LCU_TEST=1 y el cliente abierto");
+        return;
+    }
+    let dir = find_install_dir().expect("no se encontró la carpeta de LoL");
+    let raw = std::fs::read(dir.join("lockfile")).expect("el cliente tiene que estar abierto");
+    let credentials = LcuCredentials::parse_lockfile(&raw).unwrap();
+    let mut lcu = LcuAdapter::new().unwrap();
+    lcu.connect(&credentials)
+        .await
+        .expect("TLS o clave rechazados");
+
+    let started = std::time::Instant::now();
+    let queues = lcu.queues().await.unwrap();
+    let queues_took = started.elapsed();
+    let friends = lcu.friends().await.unwrap();
+    let friends_took = started.elapsed().saturating_sub(queues_took);
+    let lobby = lcu.lobby().await.unwrap();
+
+    eprintln!("colas en {queues_took:?}, amigos en {friends_took:?}");
+    eprintln!(
+        "colas: {}",
+        serde_json::to_string(&queues.queues()).unwrap()
+    );
+    eprintln!("amigos invitables: {}", friends.len());
+    eprintln!("lobby: {lobby:?}");
+    assert!(!queues.queues().is_empty());
+}

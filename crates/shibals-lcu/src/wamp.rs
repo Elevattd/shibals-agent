@@ -6,6 +6,7 @@ use shibals_domain::champ_select::ChampSelect;
 use shibals_domain::champ_select_session::LcuSession;
 use shibals_domain::game_phase::GamePhase;
 use shibals_domain::lcu_event::{LcuEvent, LcuTopic};
+use shibals_domain::lobby::{LcuLobby, Lobby};
 use shibals_domain::ready_check::ReadyCheck;
 use thiserror::Error;
 
@@ -22,6 +23,8 @@ const GAMEFLOW_PHASE_EVENT: &str = "OnJsonApiEvent_lol-gameflow_v1_gameflow-phas
 const READY_CHECK_EVENT: &str = "OnJsonApiEvent_lol-matchmaking_v1_ready-check";
 /// Evento de la champ select (`/lol-champ-select/v1/session`).
 const CHAMP_SELECT_EVENT: &str = "OnJsonApiEvent_lol-champ-select_v1_session";
+/// Evento del lobby (`/lol-lobby/v2/lobby`).
+const LOBBY_EVENT: &str = "OnJsonApiEvent_lol-lobby_v2_lobby";
 
 /// Un mensaje que no es un evento WAMP con la forma esperada.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +64,7 @@ pub const fn event_name(topic: LcuTopic) -> &'static str {
         LcuTopic::GameflowPhase => GAMEFLOW_PHASE_EVENT,
         LcuTopic::ReadyCheck => READY_CHECK_EVENT,
         LcuTopic::ChampSelectSession => CHAMP_SELECT_EVENT,
+        LcuTopic::Lobby => LOBBY_EVENT,
     }
 }
 
@@ -94,6 +98,7 @@ pub fn decode_event(frame: &str, now_epoch_ms: u64) -> Result<Option<LcuEvent>, 
         GAMEFLOW_PHASE_EVENT => decode_phase(payload.data).map(Some),
         READY_CHECK_EVENT => decode_ready_check(payload.data).map(Some),
         CHAMP_SELECT_EVENT => decode_champ_select(payload.data, now_epoch_ms).map(Some),
+        LOBBY_EVENT => decode_lobby(payload.data).map(Some),
         _ => Ok(None),
     }
 }
@@ -114,6 +119,15 @@ fn decode_champ_select(data: &RawValue, now_epoch_ms: u64) -> Result<LcuEvent, W
     Ok(LcuEvent::ChampSelectChanged(session.as_ref().and_then(
         |session| ChampSelect::from_session(session, now_epoch_ms),
     )))
+}
+
+/// El lobby del evento. `data` es `null` cuando se borra (el jugador salió).
+fn decode_lobby(data: &RawValue) -> Result<LcuEvent, WampError> {
+    let raw: Option<LcuLobby> =
+        serde_json::from_str(data.get()).map_err(|_| WampError::UnexpectedPayload)?;
+    Ok(LcuEvent::LobbyChanged(
+        raw.as_ref().map(|raw| Box::new(Lobby::from_lcu(raw))),
+    ))
 }
 
 fn decode_phase(data: &RawValue) -> Result<LcuEvent, WampError> {
@@ -199,6 +213,27 @@ mod tests {
 
         assert_eq!(decode_event(other, 0), Ok(None));
         assert_eq!(decode_event(not_event, 0), Ok(None));
+    }
+
+    #[test]
+    fn decodifica_el_lobby_y_su_borrado() {
+        let changed = r#"[8,"OnJsonApiEvent_lol-lobby_v2_lobby",{"uri":"/lol-lobby/v2/lobby","eventType":"Update","data":{"canStartActivity":true,"gameConfig":{"queueId":450,"mapId":12},"localMember":{"summonerId":1,"isLeader":true},"members":[{"summonerId":1,"gameName":"Yo","gameTag":"LAS","isLeader":true}],"invitations":[]}}]"#;
+        let deleted = r#"[8,"OnJsonApiEvent_lol-lobby_v2_lobby",{"uri":"/lol-lobby/v2/lobby","eventType":"Delete","data":null}]"#;
+
+        let Ok(Some(LcuEvent::LobbyChanged(Some(lobby)))) = decode_event(changed, 0) else {
+            panic!("no es un lobby");
+        };
+
+        assert!(lobby.is_leader && lobby.can_search);
+        assert_eq!(lobby.me().unwrap().name.as_str(), "Yo#LAS");
+        assert_eq!(
+            decode_event(deleted, 0),
+            Ok(Some(LcuEvent::LobbyChanged(None)))
+        );
+        assert_eq!(
+            subscribe_message(LcuTopic::Lobby),
+            r#"[5,"OnJsonApiEvent_lol-lobby_v2_lobby"]"#
+        );
     }
 
     #[test]

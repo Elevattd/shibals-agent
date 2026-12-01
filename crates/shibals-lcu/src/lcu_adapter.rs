@@ -10,10 +10,15 @@ use shibals_core::ports::{LcuError, LcuPort};
 use shibals_domain::champ_select::{AllowedChampions, ChampSelect};
 use shibals_domain::champ_select_session::LcuSession;
 use shibals_domain::champion_id::ChampionId;
+use shibals_domain::custom_lobby_template::CustomLobbyRequest;
+use shibals_domain::friend_directory::{FriendList, Invitees, parse_friends};
 use shibals_domain::game_phase::GamePhase;
 use shibals_domain::lcu_credentials::LcuCredentials;
 use shibals_domain::lcu_event::{LcuEvent, LcuTopic};
+use shibals_domain::lobby::{LcuLobby, Lobby};
 use shibals_domain::my_action::ActionKind;
+use shibals_domain::position::PositionPair;
+use shibals_domain::queue_catalog::{QueueCatalog, QueueId};
 use shibals_domain::ready_check::whole_seconds;
 use shibals_domain::recommended_runes::{MapId, RecommendationKey, RecommendedRunes};
 use shibals_domain::rune_page::{
@@ -66,6 +71,42 @@ const CURRENT_RUNE_PAGE_PATH: &str = "/lol-perks/v1/currentpage";
 /// La sesión de la partida: de ahí sale el mapa. ~7 KB; trae también los equipos, que
 /// el agente no lee.
 const GAMEFLOW_SESSION_PATH: &str = "/lol-gameflow/v1/session";
+
+/// Las colas del cliente: ~155 KB con 90 colas (cliente real, 01/12/2026), entra en el tope de
+/// 256 KB del cliente HTTP. Se lee una vez por sesión del cliente.
+const QUEUES_PATH: &str = "/lol-game-queues/v1/queues";
+/// Los amigos: ~700 bytes por amigo (27 KB con 38 amigos). Se lee solo cuando el celular lo pide.
+const FRIENDS_PATH: &str = "/lol-chat/v1/friends";
+/// El lobby actual (`404` sin lobby). `POST` lo crea y `DELETE` sale.
+const LOBBY_PATH: &str = "/lol-lobby/v2/lobby";
+/// Las dos líneas del jugador en el lobby.
+const POSITIONS_PATH: &str = "/lol-lobby/v2/lobby/members/localMember/position-preferences";
+/// Invitar al lobby.
+const INVITATIONS_PATH: &str = "/lol-lobby/v2/lobby/invitations";
+/// Buscar partida (`POST`) y cancelar (`DELETE`).
+const MATCHMAKING_PATH: &str = "/lol-lobby/v2/lobby/matchmaking/search";
+
+/// Cuerpo de `POST /lol-lobby/v2/lobby` para una cola con matchmaking.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QueueLobbyBody {
+    queue_id: u32,
+}
+
+/// Cuerpo de `PUT …/position-preferences`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PositionsBody {
+    first_preference: &'static str,
+    second_preference: &'static str,
+}
+
+/// Un invitado de `POST …/invitations`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InvitationBody {
+    to_summoner_id: u64,
+}
 
 /// Lo único que se lee de `/lol-gameflow/v1/session`: `map.id`.
 #[derive(Deserialize)]
@@ -167,6 +208,21 @@ impl LcuAdapter {
 
     fn session(&mut self) -> Result<&mut Session, LcuError> {
         self.session.as_mut().ok_or(LcuError::NotConnected)
+    }
+
+    /// Un pedido del lobby con cuerpo JSON a una ruta fija.
+    async fn send_lobby(
+        &mut self,
+        method: Method,
+        path: &'static str,
+        body: Bytes,
+    ) -> Result<(), LcuError> {
+        self.session()?
+            .http
+            .send_json(method, path, body)
+            .await
+            .map_err(report)?;
+        Ok(())
     }
 }
 
@@ -420,6 +476,83 @@ impl LcuPort for LcuAdapter {
         RecommendedRunes::from_lcu(&body).map_err(|error| report(error.into()))
     }
 
+    async fn queues(&mut self) -> Result<QueueCatalog, LcuError> {
+        let body = self
+            .session()?
+            .http
+            .get(QUEUES_PATH)
+            .await
+            .map_err(report)?;
+        QueueCatalog::from_lcu(&body).map_err(|error| report(error.into()))
+    }
+
+    async fn friends(&mut self) -> Result<FriendList, LcuError> {
+        let body = self
+            .session()?
+            .http
+            .get(FRIENDS_PATH)
+            .await
+            .map_err(report)?;
+        parse_friends(&body).map_err(|error| report(error.into()))
+    }
+
+    async fn lobby(&mut self) -> Result<Option<Lobby>, LcuError> {
+        let body = match self.session()?.http.get(LOBBY_PATH).await {
+            Ok(body) => body,
+            Err(LcuAdapterError::Status(StatusCode::NOT_FOUND)) => return Ok(None),
+            Err(error) => return Err(report(error)),
+        };
+        let raw: LcuLobby = serde_json::from_slice(&body).map_err(|error| report(error.into()))?;
+        Ok(Some(Lobby::from_lcu(&raw)))
+    }
+
+    async fn create_lobby(&mut self, queue: QueueId) -> Result<(), LcuError> {
+        let body = queue_lobby_body(queue)?;
+        self.send_lobby(Method::POST, LOBBY_PATH, body).await
+    }
+
+    async fn create_custom_lobby(&mut self, request: CustomLobbyRequest) -> Result<(), LcuError> {
+        let body = to_json(&request.body())?;
+        self.send_lobby(Method::POST, LOBBY_PATH, body).await
+    }
+
+    async fn set_positions(&mut self, positions: PositionPair) -> Result<(), LcuError> {
+        let body = positions_body(positions)?;
+        self.send_lobby(Method::PUT, POSITIONS_PATH, body).await
+    }
+
+    async fn invite(&mut self, invitees: Invitees) -> Result<(), LcuError> {
+        let body = invitations_body(invitees)?;
+        self.send_lobby(Method::POST, INVITATIONS_PATH, body).await
+    }
+
+    async fn start_matchmaking(&mut self) -> Result<(), LcuError> {
+        self.session()?
+            .http
+            .post(MATCHMAKING_PATH)
+            .await
+            .map_err(report)?;
+        Ok(())
+    }
+
+    async fn stop_matchmaking(&mut self) -> Result<(), LcuError> {
+        self.session()?
+            .http
+            .delete(MATCHMAKING_PATH)
+            .await
+            .map_err(report)?;
+        Ok(())
+    }
+
+    async fn leave_lobby(&mut self) -> Result<(), LcuError> {
+        self.session()?
+            .http
+            .delete(LOBBY_PATH)
+            .await
+            .map_err(report)?;
+        Ok(())
+    }
+
     async fn next_event(&mut self) -> Result<LcuEvent, LcuError> {
         let Some(session) = self.session.as_mut() else {
             return std::future::pending().await;
@@ -442,6 +575,33 @@ fn lock_body(champion: ChampionId) -> Result<Bytes, LcuError> {
         champion_id: champion.get(),
         completed: Some(true),
     })
+}
+
+/// `{"queueId": N}`: crear el lobby de una cola.
+fn queue_lobby_body(queue: QueueId) -> Result<Bytes, LcuError> {
+    to_json(&QueueLobbyBody {
+        queue_id: queue.get(),
+    })
+}
+
+/// `{"firstPreference": "…", "secondPreference": "…"}`: las dos líneas.
+fn positions_body(positions: PositionPair) -> Result<Bytes, LcuError> {
+    to_json(&PositionsBody {
+        first_preference: positions.first.as_lcu_str(),
+        second_preference: positions.second.as_lcu_str(),
+    })
+}
+
+/// `[{"toSummonerId": N}, …]`: los invitados.
+fn invitations_body(invitees: Invitees) -> Result<Bytes, LcuError> {
+    let body: Vec<InvitationBody> = invitees
+        .as_slice()
+        .iter()
+        .map(|invitee| InvitationBody {
+            to_summoner_id: invitee.get(),
+        })
+        .collect();
+    to_json(&body)
 }
 
 /// `{"selectedSkinId": N}`: elegir una skin o un chroma.
@@ -476,7 +636,38 @@ mod tests {
     use shibals_domain::champion_id::ChampionId;
     use shibals_domain::skins::SkinId;
 
-    use super::{hover_body, lock_body, skin_body};
+    use shibals_domain::friend_directory::{Invitees, SummonerId};
+    use shibals_domain::position::{LobbyPosition, PositionPair};
+    use shibals_domain::queue_catalog::QueueId;
+
+    use super::{
+        hover_body, invitations_body, lock_body, positions_body, queue_lobby_body, skin_body,
+    };
+
+    #[test]
+    fn los_cuerpos_del_lobby_llevan_solo_lo_validado() {
+        let positions = PositionPair {
+            first: LobbyPosition::Middle,
+            second: LobbyPosition::Fill,
+        };
+        let invitees = Invitees::truncated_from([
+            SummonerId::from_lcu(12).unwrap(),
+            SummonerId::from_lcu(34).unwrap(),
+        ]);
+
+        assert_eq!(
+            &queue_lobby_body(QueueId::from_lcu(440).unwrap()).unwrap()[..],
+            br#"{"queueId":440}"#
+        );
+        assert_eq!(
+            &positions_body(positions).unwrap()[..],
+            br#"{"firstPreference":"MIDDLE","secondPreference":"FILL"}"#
+        );
+        assert_eq!(
+            &invitations_body(invitees).unwrap()[..],
+            br#"[{"toSummonerId":12},{"toSummonerId":34}]"#
+        );
+    }
 
     #[test]
     fn elegir_una_skin_manda_solo_selected_skin_id() {

@@ -67,6 +67,15 @@ impl LcuHttpClient {
         self.send(Method::POST, path, None).await
     }
 
+    /// `DELETE` a una ruta fija del LCU (salir del lobby o cancelar la búsqueda).
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuAdapterError`] de conexión, estado o cuerpo.
+    pub async fn delete(&self, path: &'static str) -> Result<Bytes, LcuAdapterError> {
+        self.send(Method::DELETE, path, None).await
+    }
+
     /// `PATCH` con un cuerpo JSON a la ruta de una acción de la champ select (marcar o confirmar
     /// un campeón). La ruta la arma el adaptador con el id numérico de la acción, nunca
     /// con texto de afuera.
@@ -82,7 +91,7 @@ impl LcuHttpClient {
         self.send(Method::PATCH, path.as_str(), Some(json)).await
     }
 
-    /// Pedido con un cuerpo JSON a una ruta fija del LCU (hechizos y runas).
+    /// Pedido con un cuerpo JSON a una ruta fija del LCU (hechizos, runas y el lobby).
     ///
     /// # Errors
     ///
