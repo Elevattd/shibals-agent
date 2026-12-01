@@ -1,0 +1,8 @@
+{
+  "type": "command",
+  "commandId": "5c2e8f1a-7b3d-4e6f-9a0b-1c2d3e4f5a6b",
+  "command": {
+    "type": "create-lobby",
+    "queueId": 440
+  }
+}

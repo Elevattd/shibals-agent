@@ -2,12 +2,17 @@
 //!
 //! Privacidad: nada de nombres de invocador, historial ni chat. Son el cliente (abierto o
 //! cerrado), la fase y, según la fase, el ready check o el tiempo en cola o la champ
-//! select.
+//! select, y el lobby con lo que se puede elegir para armar la partida (los Riot ID de los
+//! amigos conectados salen solo cuando el dueño de la PC los pide).
+
+use std::sync::Arc;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::champ_select::ChampSelectState;
 use crate::game_phase::GamePhase;
+use crate::lobby::Lobby;
+use crate::lobby_options::LobbyOptions;
 use crate::ready_check::ReadyCheck;
 
 /// Si el cliente de LoL está abierto.
@@ -21,7 +26,7 @@ pub enum ClientState {
 }
 
 /// El estado del cliente de LoL que ve la web. Es el cuerpo del mensaje `state` del canal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameState {
     /// Si el cliente está abierto.
@@ -42,6 +47,13 @@ pub struct GameState {
     /// instante al empezar).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub champ_select: Option<ChampSelectState>,
+    /// El lobby actual: solo en `Lobby` y `Matchmaking`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lobby: Option<Arc<Lobby>>,
+    /// Colas y amigos invitables: solo después de que el celular los pidió, en `None`,
+    /// `Lobby` y `Matchmaking`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lobby_options: Option<Arc<LobbyOptions>>,
 }
 
 impl GameState {
@@ -52,6 +64,8 @@ impl GameState {
         ready_check: None,
         queue_seconds: None,
         champ_select: None,
+        lobby: None,
+        lobby_options: None,
     };
 
     /// Cliente abierto en esta fase.
@@ -63,6 +77,8 @@ impl GameState {
             ready_check: None,
             queue_seconds: None,
             champ_select: None,
+            lobby: None,
+            lobby_options: None,
         }
     }
 }

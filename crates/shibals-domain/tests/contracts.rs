@@ -12,7 +12,7 @@ use shibals_domain::agent_command::AgentCommand;
 use shibals_domain::link_messages::{AgentMessage, ServerMessage};
 
 /// Los ejemplos de mensajes del server → agente.
-const SERVER_MESSAGES: [&str; 10] = [
+const SERVER_MESSAGES: [&str; 18] = [
     "command-ping",
     "command-accept-ready-check",
     "command-decline-ready-check",
@@ -22,6 +22,14 @@ const SERVER_MESSAGES: [&str; 10] = [
     "command-set-rune-page",
     "command-select-skin",
     "command-apply-recommended-runes",
+    "command-load-lobby-options",
+    "command-create-lobby",
+    "command-create-custom-lobby",
+    "command-set-positions",
+    "command-invite-friends",
+    "command-start-matchmaking",
+    "command-stop-matchmaking",
+    "command-leave-lobby",
     "settings",
 ];
 
@@ -52,11 +60,14 @@ fn los_mensajes_del_agente_se_vuelven_a_escribir_igual() {
         "state-champ-select",
         "state-champ-select-skins",
         "state-champ-select-recommended",
+        "state-lobby",
+        "state-lobby-options",
         "command-result-ok",
         "command-result-error",
         "command-result-rune-pages-full",
         "command-result-skin-not-owned",
         "command-result-recommendation-not-found",
+        "command-result-friend-not-found",
     ] {
         round_trip::<AgentMessage>(name);
     }

@@ -1,0 +1,51 @@
+{
+  "type": "state",
+  "clientState": "open",
+  "phase": "None",
+  "lobbyOptions": {
+    "queues": [
+      {
+        "queueId": 400,
+        "name": "Draft Pick",
+        "category": "pvp",
+        "gameMode": "CLASSIC",
+        "mapId": 11,
+        "ranked": false,
+        "usesPositions": true,
+        "maxPlayers": 5
+      },
+      {
+        "queueId": 450,
+        "name": "ARAM",
+        "category": "pvp",
+        "gameMode": "ARAM",
+        "mapId": 12,
+        "ranked": false,
+        "usesPositions": false,
+        "maxPlayers": 5
+      },
+      {
+        "queueId": 870,
+        "name": "Intro",
+        "category": "vs-ai",
+        "gameMode": "SWIFTPLAY",
+        "mapId": 11,
+        "ranked": false,
+        "usesPositions": false,
+        "maxPlayers": 5
+      }
+    ],
+    "friends": [
+      {
+        "friendId": "K7Q4MZAB",
+        "name": "Amigo3#LAS3",
+        "status": "away"
+      },
+      {
+        "friendId": "R2D2C3PO",
+        "name": "Amigo2#LAS2",
+        "status": "busy"
+      }
+    ]
+  }
+}

@@ -3,11 +3,22 @@
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::bounded_list::BoundedList;
 use crate::champion_id::ChampionId;
+use crate::custom_lobby_template::CustomLobbyTemplate;
+use crate::friend_directory::FriendId;
 use crate::link_messages::AgentMessage;
+use crate::position::{LobbyPosition, PositionChoice};
+use crate::queue_catalog::QueueId;
 use crate::recommended_runes::RecommendationIndex;
 use crate::rune_page::{RunePage, SelectionError, SummonerSpells};
 use crate::skins::SkinId;
+
+/// Tope de amigos por invitación (un lobby de 10 menos el jugador).
+pub const MAX_FRIENDS_PER_INVITE: usize = 9;
+
+/// Los amigos de una invitación, por sus ids opacos (sin repetidos).
+pub type FriendIds = BoundedList<FriendId, MAX_FRIENDS_PER_INVITE>;
 
 /// Comando que el agente acepta ejecutar. Es un `enum` cerrado: lo que no está acá no se hace,
 /// y nunca se reenvía un método o una ruta del LCU que llegue por la red.
@@ -34,6 +45,31 @@ pub enum AgentCommand {
     /// Escribir en la página "Shibals" la recomendación `index` del cliente de LoL.
     /// Las runas salen del estado del propio agente: de afuera llega solo el índice.
     ApplyRecommendedRunes(RecommendationIndex),
+    /// Armar la partida: lobby, líneas, amigos y búsqueda.
+    Lobby(LobbyCommand),
+}
+
+/// Comandos para armar la partida. Nada de lo que traen va directo al LCU: la cola y los amigos
+/// se buscan en lo que leyó el agente y la personalizada sale de una plantilla fija.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LobbyCommand {
+    /// Leer las colas (una vez por sesión del cliente) y los amigos invitables, y mandarlos en
+    /// el estado.
+    LoadOptions,
+    /// Crear el lobby de una cola. Solo si está entre las disponibles que leyó el agente.
+    Create(QueueId),
+    /// Crear una partida personalizada con una de las plantillas fijas del agente.
+    CreateCustom(CustomLobbyTemplate),
+    /// Elegir las dos líneas en el lobby.
+    SetPositions(PositionChoice),
+    /// Invitar amigos por sus ids opacos. Solo los del mapa del agente.
+    InviteFriends(FriendIds),
+    /// Buscar partida (solo el líder).
+    StartMatchmaking,
+    /// Cancelar la búsqueda.
+    StopMatchmaking,
+    /// Salir del lobby.
+    Leave,
 }
 
 /// Por qué un comando no se ejecutó. Cada uno tiene su `errorCode` del contrato con el server
@@ -72,6 +108,21 @@ pub enum CommandError {
     /// No hay una recomendación en ese índice para el campeón del jugador.
     #[error("no hay esa recomendación de runas")]
     RecommendationNotFound,
+    /// La cola no está entre las disponibles que leyó el agente.
+    #[error("la cola no está disponible")]
+    QueueNotAvailable,
+    /// El id no está en la lista de amigos invitables del agente.
+    #[error("el amigo no está en la lista")]
+    FriendNotFound,
+    /// Buscar partida o cambiarla es solo del líder del lobby.
+    #[error("no es el líder del lobby")]
+    NotLobbyLeader,
+    /// La cola del lobby no pide elegir líneas.
+    #[error("la cola no usa posiciones")]
+    PositionsNotUsed,
+    /// Falta elegir las líneas antes de buscar partida.
+    #[error("faltan elegir las líneas")]
+    PositionsMissing,
 }
 
 impl CommandError {
@@ -89,6 +140,11 @@ impl CommandError {
             Self::RunePagesFull => "rune-pages-full",
             Self::SkinNotOwned => "skin-not-owned",
             Self::RecommendationNotFound => "recommendation-not-found",
+            Self::QueueNotAvailable => "queue-not-available",
+            Self::FriendNotFound => "friend-not-found",
+            Self::NotLobbyLeader => "not-lobby-leader",
+            Self::PositionsNotUsed => "positions-not-used",
+            Self::PositionsMissing => "positions-missing",
         }
     }
 }
@@ -101,7 +157,8 @@ impl AgentCommand {
     ///
     /// [`CommandError::Unknown`] si no es un objeto con un `type` de la lista blanca, o si es un
     /// comando de campeón sin un `championId` válido, de hechizos y runas sin la forma esperada,
-    /// de skin sin un `skinId` válido o de runas recomendadas sin un `index` de 0 a 2.
+    /// de skin sin un `skinId` válido, de runas recomendadas sin un `index` de 0 a 2, o del lobby
+    /// sin una cola, plantilla, líneas o amigos con la forma esperada.
     pub fn parse(raw: &Value) -> Result<Self, CommandError> {
         match raw.get("type").and_then(Value::as_str) {
             Some("ping") => Ok(Self::Ping),
@@ -127,7 +184,8 @@ impl AgentCommand {
                 .and_then(RecommendationIndex::from_command)
                 .map(Self::ApplyRecommendedRunes)
                 .ok_or(CommandError::Unknown),
-            _ => Err(CommandError::Unknown),
+            Some(name) => LobbyCommand::parse(name, raw).map(Self::Lobby),
+            None => Err(CommandError::Unknown),
         }
     }
 
@@ -135,6 +193,33 @@ impl AgentCommand {
     #[must_use]
     pub const fn needs_client(self) -> bool {
         !matches!(self, Self::Ping)
+    }
+}
+
+impl LobbyCommand {
+    /// Valida un comando del lobby por su `type`.
+    fn parse(name: &str, raw: &Value) -> Result<Self, CommandError> {
+        match name {
+            "load-lobby-options" => Ok(Self::LoadOptions),
+            "create-lobby" => raw
+                .get("queueId")
+                .and_then(Value::as_i64)
+                .and_then(QueueId::from_lcu)
+                .map(Self::Create)
+                .ok_or(CommandError::Unknown),
+            "create-custom-lobby" => raw
+                .get("template")
+                .and_then(Value::as_str)
+                .and_then(CustomLobbyTemplate::parse)
+                .map(Self::CreateCustom)
+                .ok_or(CommandError::Unknown),
+            "set-positions" => positions_in(raw).map(Self::SetPositions),
+            "invite-friends" => friends_in(raw).map(Self::InviteFriends),
+            "start-matchmaking" => Ok(Self::StartMatchmaking),
+            "stop-matchmaking" => Ok(Self::StopMatchmaking),
+            "leave-lobby" => Ok(Self::Leave),
+            _ => Err(CommandError::Unknown),
+        }
     }
 }
 
@@ -150,6 +235,40 @@ fn champion_in(raw: &Value) -> Result<ChampionId, CommandError> {
         .and_then(Value::as_i64)
         .and_then(ChampionId::from_lcu)
         .ok_or(CommandError::Unknown)
+}
+
+/// Las dos líneas de `set-positions`.
+fn positions_in(raw: &Value) -> Result<PositionChoice, CommandError> {
+    let position = |key: &str| {
+        raw.get(key)
+            .and_then(Value::as_str)
+            .and_then(LobbyPosition::parse)
+    };
+    position("first")
+        .zip(position("second"))
+        .and_then(|(first, second)| PositionChoice::new(first, second))
+        .ok_or(CommandError::Unknown)
+}
+
+/// Los amigos de `invite-friends`: de 1 a 9 ids opacos válidos y sin repetidos.
+fn friends_in(raw: &Value) -> Result<FriendIds, CommandError> {
+    let ids = raw
+        .get("friendIds")
+        .and_then(Value::as_array)
+        .filter(|ids| (1..=MAX_FRIENDS_PER_INVITE).contains(&ids.len()))
+        .ok_or(CommandError::Unknown)?;
+    let mut friends = FriendIds::new();
+    for id in ids {
+        let friend = id
+            .as_str()
+            .and_then(FriendId::parse)
+            .ok_or(CommandError::Unknown)?;
+        if friends.contains(&friend) {
+            return Err(CommandError::Unknown);
+        }
+        friends.push(friend).map_err(|_| CommandError::Unknown)?;
+    }
+    Ok(friends)
 }
 
 /// Un comando ya validado, con su `commandId` para casar la respuesta.
@@ -186,7 +305,7 @@ impl CommandReply {
 mod tests {
     use serde_json::json;
 
-    use super::{AgentCommand, CommandError, CommandReply};
+    use super::{AgentCommand, CommandError, CommandReply, LobbyCommand};
     use crate::link_messages::AgentMessage;
 
     #[test]
@@ -310,6 +429,26 @@ mod tests {
             CommandError::RecommendationNotFound.error_code(),
             "recommendation-not-found"
         );
+        assert_eq!(
+            CommandError::QueueNotAvailable.error_code(),
+            "queue-not-available"
+        );
+        assert_eq!(
+            CommandError::FriendNotFound.error_code(),
+            "friend-not-found"
+        );
+        assert_eq!(
+            CommandError::NotLobbyLeader.error_code(),
+            "not-lobby-leader"
+        );
+        assert_eq!(
+            CommandError::PositionsNotUsed.error_code(),
+            "positions-not-used"
+        );
+        assert_eq!(
+            CommandError::PositionsMissing.error_code(),
+            "positions-missing"
+        );
     }
 
     #[test]
@@ -350,6 +489,82 @@ mod tests {
             json!({ "type": "select-skin", "skinId": "202002" }),
             json!({ "type": "select-skin", "skinId": 2.5 }),
             json!({ "type": "select-skin", "skinId": 100_000_000 }),
+        ] {
+            assert_eq!(
+                AgentCommand::parse(&raw),
+                Err(CommandError::Unknown),
+                "{raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn acepta_los_comandos_del_lobby_con_sus_datos() {
+        use crate::custom_lobby_template::CustomLobbyTemplate;
+        use crate::position::{LobbyPosition, PositionChoice};
+        use crate::queue_catalog::QueueId;
+
+        let cases = [
+            (
+                json!({ "type": "load-lobby-options" }),
+                LobbyCommand::LoadOptions,
+            ),
+            (
+                json!({ "type": "start-matchmaking" }),
+                LobbyCommand::StartMatchmaking,
+            ),
+            (
+                json!({ "type": "stop-matchmaking" }),
+                LobbyCommand::StopMatchmaking,
+            ),
+            (json!({ "type": "leave-lobby" }), LobbyCommand::Leave),
+            (
+                json!({ "type": "create-lobby", "queueId": 440 }),
+                LobbyCommand::Create(QueueId::from_lcu(440).unwrap()),
+            ),
+            (
+                json!({ "type": "create-custom-lobby", "template": "custom-aram" }),
+                LobbyCommand::CreateCustom(CustomLobbyTemplate::Aram),
+            ),
+            (
+                json!({ "type": "set-positions", "first": "FILL", "second": "UNSELECTED" }),
+                LobbyCommand::SetPositions(
+                    PositionChoice::new(LobbyPosition::Fill, LobbyPosition::Unselected).unwrap(),
+                ),
+            ),
+        ];
+        for (raw, command) in cases {
+            assert_eq!(
+                AgentCommand::parse(&raw),
+                Ok(AgentCommand::Lobby(command)),
+                "{raw}"
+            );
+        }
+        let invite = AgentCommand::parse(
+            &json!({ "type": "invite-friends", "friendIds": ["K7Q4MZAB", "R2D2C3PO"] }),
+        );
+        assert!(
+            matches!(invite, Ok(AgentCommand::Lobby(LobbyCommand::InviteFriends(ids))) if ids.len() == 2)
+        );
+    }
+
+    #[test]
+    fn rechaza_los_comandos_del_lobby_sin_la_forma_esperada() {
+        let ten: Vec<String> = (0..10).map(|_| "K7Q4MZAB".to_owned()).collect();
+        for raw in [
+            json!({ "type": "create-lobby" }),
+            json!({ "type": "create-lobby", "queueId": 0 }),
+            json!({ "type": "create-lobby", "queueId": "440" }),
+            json!({ "type": "create-custom-lobby", "template": "urf" }),
+            json!({ "type": "create-custom-lobby", "configuration": { "gameMode": "CLASSIC" } }),
+            json!({ "type": "set-positions", "first": "TOP", "second": "TOP" }),
+            json!({ "type": "set-positions", "first": "UNSELECTED", "second": "TOP" }),
+            json!({ "type": "set-positions", "first": "top", "second": "jungle" }),
+            json!({ "type": "invite-friends", "friendIds": [] }),
+            json!({ "type": "invite-friends", "friendIds": ten }),
+            json!({ "type": "invite-friends", "friendIds": ["K7Q4MZAB", "K7Q4MZAB"] }),
+            json!({ "type": "invite-friends", "friendIds": [12_882_539] }),
+            json!({ "type": "invite-friends", "friendIds": ["0387c8b5-4e18-5d05"] }),
         ] {
             assert_eq!(
                 AgentCommand::parse(&raw),

@@ -1,0 +1,40 @@
+{
+  "type": "state",
+  "clientState": "open",
+  "phase": "Lobby",
+  "lobby": {
+    "queueId": 440,
+    "mapId": 11,
+    "custom": false,
+    "usesPositions": true,
+    "maxPlayers": 5,
+    "isLeader": true,
+    "canSearch": false,
+    "members": [
+      {
+        "name": "Shibals#LAS",
+        "isMe": true,
+        "isLeader": true,
+        "positions": {
+          "first": "MIDDLE",
+          "second": "TOP"
+        }
+      },
+      {
+        "name": "Amigo1#LAS1",
+        "isMe": false,
+        "isLeader": false,
+        "positions": {
+          "first": "UNSELECTED",
+          "second": "UNSELECTED"
+        }
+      }
+    ],
+    "pendingInvites": [
+      {
+        "name": "Amigo3#LAS3",
+        "state": "pending"
+      }
+    ]
+  }
+}
