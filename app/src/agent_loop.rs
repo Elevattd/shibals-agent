@@ -1,6 +1,8 @@
 //! El hilo del agente: encuentra el cliente, compone el caso de uso y publica cada cambio de
 //! estado en la bandeja y en la ventana de diagnóstico.
 
+use std::hash::{BuildHasher, RandomState};
+
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 
@@ -39,7 +41,8 @@ pub async fn run(
             return;
         }
     };
-    let mut client = WatchClient::new(lcu, WindowsPowerControl, TokioClock);
+    let mut client = WatchClient::new(lcu, WindowsPowerControl, TokioClock)
+        .with_seed(RandomState::new().hash_one(1_u8));
     client
         .run(&mut locator, &mut inbox, |current| {
             publish(&app, &status, agent, &current);
@@ -53,9 +56,9 @@ fn publish(
     agent: &watch::Sender<AgentStatus>,
     current: &AgentStatus,
 ) {
-    let view = StatusView::from(*current);
+    let view = StatusView::from(current.clone());
     status.send_replace(view);
-    agent.send_replace(*current);
+    agent.send_replace(current.clone());
     tray::refresh(app);
     if let Err(error) = app.emit(STATUS_EVENT, view) {
         tracing::warn!(%error, "no se pudo avisar el estado a la ventana");

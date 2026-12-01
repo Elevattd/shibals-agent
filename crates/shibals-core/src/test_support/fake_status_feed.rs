@@ -40,12 +40,12 @@ impl FakeStatusFeed {
 
 impl StatusFeed for FakeStatusFeed {
     fn current(&self) -> AgentStatus {
-        self.current
+        self.current.clone()
     }
 
     async fn changed(&mut self) -> Option<AgentStatus> {
         if let Some(status) = self.changes.pop_front() {
-            self.current = status;
+            self.current = status.clone();
             return Some(status);
         }
         if self.then_closes {

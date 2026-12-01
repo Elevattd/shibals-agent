@@ -32,6 +32,8 @@ pub fn game_state_of(status: AgentStatus) -> GameState {
                     status.recommended_runes.unwrap_or_default(),
                 )
             }),
+            lobby: status.lobby,
+            lobby_options: status.lobby_options,
         },
     }
 }
@@ -65,15 +67,15 @@ impl StateReporter {
     /// Llegó un estado. Devuelve el que hay que mandar **ahora**, si corresponde.
     pub fn offer(&mut self, state: GameState, now: Instant) -> Option<GameState> {
         if self.window_is_open(now) {
-            self.pending = (self.last_sent != Some(state)).then_some(state);
+            self.pending = (!self.already_sent(&state)).then_some(state);
             return None;
         }
         self.window_ends = None;
         self.pending = None;
-        if self.last_sent == Some(state) {
+        if self.already_sent(&state) {
             return None;
         }
-        Some(self.sent(&state, now))
+        Some(self.sent(state, now))
     }
 
     /// Terminó el tiempo de espera: devuelve el estado juntado que hay que mandar, si lo hay.
@@ -83,23 +85,27 @@ impl StateReporter {
         }
         self.window_ends = None;
         let state = self.pending.take()?;
-        (self.last_sent != Some(state)).then(|| self.sent(&state, now))
+        (!self.already_sent(&state)).then(|| self.sent(state, now))
     }
 
     /// Cuándo hay que volver a llamar a [`Self::due`] (si hay algo esperando).
     #[must_use]
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.pending.and(self.window_ends)
+        self.pending.as_ref().and(self.window_ends)
     }
 
     fn window_is_open(&self, now: Instant) -> bool {
         self.window_ends.is_some_and(|ends| now < ends)
     }
 
-    fn sent(&mut self, state: &GameState, now: Instant) -> GameState {
-        self.last_sent = Some(*state);
+    fn already_sent(&self, state: &GameState) -> bool {
+        self.last_sent.as_ref() == Some(state)
+    }
+
+    fn sent(&mut self, state: GameState, now: Instant) -> GameState {
+        self.last_sent = Some(state.clone());
         self.window_ends = now.checked_add(BURST_WINDOW);
-        *state
+        state
     }
 }
 

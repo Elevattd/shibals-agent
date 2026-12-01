@@ -18,12 +18,12 @@ impl WatchFeed {
 
 impl StatusFeed for WatchFeed {
     fn current(&self) -> AgentStatus {
-        *self.0.borrow()
+        self.0.borrow().clone()
     }
 
     async fn changed(&mut self) -> Option<AgentStatus> {
         self.0.changed().await.ok()?;
-        Some(*self.0.borrow_and_update())
+        Some(self.0.borrow_and_update().clone())
     }
 }
 

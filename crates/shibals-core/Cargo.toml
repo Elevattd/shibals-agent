@@ -15,6 +15,7 @@ thiserror = { workspace = true, features = ["std"] }
 tracing = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]

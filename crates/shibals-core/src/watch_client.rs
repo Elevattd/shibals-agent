@@ -2,10 +2,12 @@
 //!
 //! Con el ready check, el tiempo en cola, auto-aceptar y los comandos del server, la
 //! champ select con su lista de permitidos, las skins del campeón confirmado y las
-//! runas recomendadas del campeón del jugador.
+//! runas recomendadas del campeón del jugador, y el lobby con lo que se puede elegir para
+//! armar la partida.
 
 use std::future::poll_fn;
 use std::pin::pin;
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
@@ -16,12 +18,16 @@ use shibals_domain::champion_id::ChampionId;
 use shibals_domain::game_phase::{AgentMode, GamePhase};
 use shibals_domain::lcu_credentials::LcuCredentials;
 use shibals_domain::lcu_event::{LcuEvent, LcuTopic};
+use shibals_domain::lobby::Lobby;
+use shibals_domain::lobby_options::LobbyOptions;
 use shibals_domain::ready_check::ReadyCheck;
 use shibals_domain::recommended_runes::{MapId, RecommendationKey, RecommendedRunes};
 use shibals_domain::skins::MySkins;
 
 use crate::auto_accept::AutoAccept;
 use crate::client_command::run_client_command;
+use crate::lobby_command::OPTIONS_PHASES;
+use crate::lobby_memory::LobbyMemory;
 use crate::ports::{
     Clock, LcuError, LcuLocator, LcuPort, LocatorEvent, PowerControl, RelayInbox, RelayRequest,
 };
@@ -45,6 +51,13 @@ const STEADY_RETRY_DELAY: Duration = Duration::from_secs(4);
 /// Cuántos reintentos se hacen con [`STEADY_RETRY_DELAY`].
 const STEADY_RETRIES: usize = 21;
 
+/// Fases en las que hay un lobby.
+const LOBBY_PHASES: [GamePhase; 2] = [GamePhase::Lobby, GamePhase::Matchmaking];
+
+/// Semilla de los ids opacos de amigos si nadie pone otra (los tests la dejan fija; el agente la
+/// siembra al arrancar con [`WatchClient::with_seed`]).
+const DEFAULT_SEED: u64 = 0x5EED_1DB0;
+
 /// Todas las esperas entre reintentos, en orden.
 fn retry_delays() -> impl Iterator<Item = Duration> {
     FIRST_RETRY_DELAYS
@@ -54,7 +67,7 @@ fn retry_delays() -> impl Iterator<Item = Duration> {
 
 /// Lo que se muestra del agente y lo que se le manda al server: su modo, la última fase
 /// conocida, el ready check, el tiempo en cola y si auto-aceptar está activo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentStatus {
     /// Modo actual.
     pub mode: AgentMode,
@@ -75,6 +88,11 @@ pub struct AgentStatus {
     /// Runas recomendadas por el cliente para el campeón del jugador: `None` sin
     /// campeón o si no se pudieron leer. Van aparte de la champ select, como las skins.
     pub recommended_runes: Option<RecommendedRunes>,
+    /// El lobby actual (solo atento en `Lobby` y `Matchmaking`).
+    pub lobby: Option<Arc<Lobby>>,
+    /// Colas y amigos invitables: solo después de `load-lobby-options` y fuera de la champ
+    /// select y de la partida.
+    pub lobby_options: Option<Arc<LobbyOptions>>,
 }
 
 impl AgentStatus {
@@ -88,6 +106,8 @@ impl AgentStatus {
         champ_select: None,
         my_skins: None,
         recommended_runes: None,
+        lobby: None,
+        lobby_options: None,
     };
 
     /// Cliente cerrado, conservando la configuración de auto-aceptar.
@@ -139,6 +159,12 @@ pub struct WatchClient<L, P, C> {
     recommendations: RecommendationsCache,
     /// El mapa de esta selección: se lee una vez, con el primer campeón.
     map: Option<MapId>,
+    /// Las colas del cliente (una vez por sesión del cliente) y el mapa de amigos con sus ids
+    /// opacos (hasta la champ select o la partida).
+    lobby_memory: LobbyMemory,
+    /// El lobby tal como llegó del LCU: el del estado se arma con él y la lista de amigos (si se
+    /// pide después, le pone nombre a las invitaciones que no lo traían).
+    lobby_seen: Option<Box<Lobby>>,
 }
 
 impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
@@ -155,13 +181,22 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
             skins_cache: None,
             recommendations: RecommendationsCache::new(),
             map: None,
+            lobby_memory: LobbyMemory::new(DEFAULT_SEED),
+            lobby_seen: None,
         }
+    }
+
+    /// El mismo vigilante con otra semilla para los ids opacos de amigos.
+    #[must_use]
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.lobby_memory = LobbyMemory::new(seed);
+        self
     }
 
     /// El estado actual.
     #[must_use]
-    pub const fn status(&self) -> AgentStatus {
-        self.status
+    pub const fn status(&self) -> &AgentStatus {
+        &self.status
     }
 
     /// Atiende eventos hasta que el vigilante del `lockfile` deje de funcionar. Llama a
@@ -173,9 +208,9 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
         inbox: &mut In,
         mut on_status: impl FnMut(AgentStatus),
     ) {
-        on_status(self.status);
+        on_status(self.status.clone());
         while let Some(input) = self.next_input(locator, inbox).await {
-            let before = self.status;
+            let before = self.status.clone();
             let started = self.clock.now();
             if let Some(reply) = self.handle(input).await {
                 inbox.reply(reply);
@@ -183,7 +218,7 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
             let elapsed = self.clock.now().saturating_duration_since(started);
             tracing::debug!(elapsed_us = elapsed.as_micros(), "evento atendido");
             if self.status != before {
-                on_status(self.status);
+                on_status(self.status.clone());
             }
         }
         tracing::warn!("el vigilante del lockfile dejó de funcionar");
@@ -204,6 +239,9 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
             }
             WatchInput::Lcu(Ok(LcuEvent::ChampSelectChanged(champ_select))) => {
                 self.on_champ_select_changed(champ_select.as_ref()).await;
+            }
+            WatchInput::Lcu(Ok(LcuEvent::LobbyChanged(lobby))) => {
+                self.on_lobby_changed(lobby.as_deref());
             }
             WatchInput::Lcu(Err(error)) => self.on_connection_lost(error).await,
             WatchInput::Relay(RelayRequest::Command(request)) => {
@@ -280,6 +318,7 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
         }
         self.refresh_queue_seconds(phase).await;
         self.refresh_champ_select(phase).await;
+        self.refresh_lobby(phase).await;
         match (previous, phase.agent_mode()) {
             (AgentMode::Attentive, AgentMode::Asleep) => self.fall_asleep().await,
             (AgentMode::Asleep, AgentMode::Attentive) => self.wake_up().await,
@@ -301,6 +340,67 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
         {
             self.set_champ_select(champ_select).await;
         }
+    }
+
+    /// Cambió el lobby (solo cuenta estando atento en `Lobby` o `Matchmaking`: un evento que
+    /// llega antes que la fase lo vuelve a leer `refresh_lobby`).
+    fn on_lobby_changed(&mut self, lobby: Option<&Lobby>) {
+        let in_lobby = self
+            .status
+            .phase
+            .is_some_and(|phase| LOBBY_PHASES.contains(&phase));
+        if self.status.mode == AgentMode::Attentive && in_lobby {
+            self.set_lobby(lobby);
+        }
+    }
+
+    /// En `Lobby` y `Matchmaking` lee el lobby si todavía no lo tiene; fuera, lo borra. Fuera de
+    /// las fases para armar la partida olvida los amigos (sus ids dejan de valer).
+    async fn refresh_lobby(&mut self, phase: GamePhase) {
+        if !OPTIONS_PHASES.contains(&phase) {
+            self.lobby_memory.forget_friends();
+        }
+        self.sync_lobby_options();
+        if !LOBBY_PHASES.contains(&phase) || self.status.mode != AgentMode::Attentive {
+            self.set_lobby(None);
+            return;
+        }
+        if self.status.lobby.is_some() {
+            return;
+        }
+        match self.lcu.lobby().await {
+            Ok(lobby) => self.set_lobby(lobby.as_ref()),
+            Err(error) => tracing::warn!(%error, "no se pudo leer el lobby"),
+        }
+    }
+
+    /// Anota el lobby que llegó del LCU.
+    fn set_lobby(&mut self, lobby: Option<&Lobby>) {
+        self.lobby_seen = lobby.map(|lobby| Box::new(*lobby));
+        self.name_lobby();
+    }
+
+    /// Arma el lobby del estado con los nombres que falten sacados de la lista de amigos.
+    fn name_lobby(&mut self) {
+        self.status.lobby = self
+            .lobby_seen
+            .as_deref()
+            .map(|lobby| Arc::new(lobby.with_names_from(self.lobby_memory.directory())));
+    }
+
+    /// Pone en el estado las colas y los amigos que ya se leyeron, si la fase es para armar la
+    /// partida.
+    fn sync_lobby_options(&mut self) {
+        let in_options_phase = self.status.mode == AgentMode::Attentive
+            && self
+                .status
+                .phase
+                .is_some_and(|phase| OPTIONS_PHASES.contains(&phase));
+        self.status.lobby_options = if in_options_phase {
+            self.lobby_memory.options().map(Arc::new)
+        } else {
+            None
+        };
     }
 
     /// En la champ select lee la sesión si todavía no la tiene (al entrar a la fase o al conectar
@@ -462,8 +562,11 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
             command_id,
             command,
         } = request;
-        let result = run_client_command(&mut self.lcu, &self.status, command).await;
+        let result =
+            run_client_command(&mut self.lcu, &self.status, &mut self.lobby_memory, command).await;
         tracing::info!(?command, ok = result.is_ok(), "comando del server");
+        self.sync_lobby_options();
+        self.name_lobby();
         CommandReply { command_id, result }
     }
 
@@ -569,6 +672,8 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
         self.refresh_queue_seconds(phase).await;
         self.status.champ_select = None;
         self.refresh_champ_select(phase).await;
+        self.set_lobby(None);
+        self.refresh_lobby(phase).await;
         if mode == AgentMode::Asleep {
             self.power.trim_memory();
         }
@@ -585,6 +690,9 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
         self.status.mode = AgentMode::Asleep;
         self.set_ready_check(None);
         self.forget_champ_select();
+        self.set_lobby(None);
+        self.status.lobby_options = None;
+        self.lobby_memory.forget_friends();
         self.power.trim_memory();
     }
 
@@ -608,6 +716,8 @@ impl<L: LcuPort, P: PowerControl, C: Clock> WatchClient<L, P, C> {
     fn reset_to_waiting(&mut self) {
         self.status = AgentStatus::waiting_with(self.status.auto_accept);
         self.forget_champ_select();
+        self.lobby_memory.forget();
+        self.lobby_seen = None;
         self.auto_accept.observe(None, self.clock.now());
     }
 }
@@ -704,7 +814,7 @@ mod tests {
     async fn arranca_en_esperando() {
         let client = client_in(GamePhase::Lobby);
 
-        assert_eq!(client.status(), AgentStatus::WAITING);
+        assert_eq!(*client.status(), AgentStatus::WAITING);
     }
 
     #[tokio::test]
@@ -724,10 +834,12 @@ mod tests {
                 LcuCall::CurrentPhase,
                 LcuCall::Subscribe(LcuTopic::ReadyCheck),
                 LcuCall::Subscribe(LcuTopic::ChampSelectSession),
+                LcuCall::Subscribe(LcuTopic::Lobby),
+                LcuCall::Lobby,
             ]
         );
         assert_eq!(
-            client.status(),
+            *client.status(),
             AgentStatus {
                 mode: AgentMode::Attentive,
                 phase: Some(GamePhase::Lobby),
@@ -763,7 +875,7 @@ mod tests {
             .await;
 
         assert_eq!(client.lcu.calls, vec![LcuCall::Disconnect]);
-        assert_eq!(client.status(), AgentStatus::WAITING);
+        assert_eq!(*client.status(), AgentStatus::WAITING);
     }
 
     #[tokio::test]
@@ -777,6 +889,7 @@ mod tests {
             vec![
                 LcuCall::Unsubscribe(LcuTopic::ReadyCheck),
                 LcuCall::Unsubscribe(LcuTopic::ChampSelectSession),
+                LcuCall::Unsubscribe(LcuTopic::Lobby),
             ]
         );
         assert_eq!(client.status().mode, AgentMode::Asleep);
@@ -806,10 +919,11 @@ mod tests {
                 LcuCall::CurrentPhase,
                 LcuCall::Subscribe(LcuTopic::ReadyCheck),
                 LcuCall::Subscribe(LcuTopic::ChampSelectSession),
+                LcuCall::Subscribe(LcuTopic::Lobby),
             ]
         );
         assert_eq!(
-            client.status(),
+            *client.status(),
             AgentStatus {
                 mode: AgentMode::Attentive,
                 phase: Some(GamePhase::EndOfGame),
@@ -992,6 +1106,7 @@ mod tests {
             vec![
                 LcuCall::CurrentMap,
                 LcuCall::RecommendedRunes(recommendation_key(80, None)),
+                LcuCall::Lobby,
                 LcuCall::ChampSelect,
                 LcuCall::CurrentMap,
                 LcuCall::RecommendedRunes(recommendation_key(80, None)),
@@ -1209,6 +1324,7 @@ mod tests {
             skin_calls(&client),
             vec![
                 LcuCall::SkinCarousel,
+                LcuCall::Lobby,
                 LcuCall::ChampSelect,
                 LcuCall::SkinCarousel
             ]
@@ -1263,7 +1379,10 @@ mod tests {
         let in_queue = client.status().queue_seconds;
         phase_changes_to(&mut client, GamePhase::ReadyCheck).await;
 
-        assert_eq!(client.lcu.calls, vec![LcuCall::QueueSeconds]);
+        assert_eq!(
+            client.lcu.calls,
+            vec![LcuCall::QueueSeconds, LcuCall::Lobby, LcuCall::Lobby]
+        );
         assert_eq!(in_queue, Some(151));
         assert_eq!(client.status().queue_seconds, None);
     }
@@ -1360,7 +1479,7 @@ mod tests {
         client.handle(WatchInput::AutoAcceptDue).await;
 
         assert_eq!(
-            client.status(),
+            *client.status(),
             AgentStatus::waiting_with(AutoAcceptSetting::On)
         );
         assert!(!client.lcu.calls.contains(&LcuCall::AcceptReadyCheck));
@@ -1453,7 +1572,7 @@ mod tests {
             *client.clock.sleeps.borrow(),
             retry_delays().collect::<Vec<_>>()
         );
-        assert_eq!(client.status(), AgentStatus::WAITING);
+        assert_eq!(*client.status(), AgentStatus::WAITING);
     }
 
     #[tokio::test]
@@ -1506,5 +1625,142 @@ mod tests {
             .await;
 
         assert_eq!(seen, vec![AgentMode::Attentive, AgentMode::Asleep]);
+    }
+
+    fn lobby_led_by_me() -> shibals_domain::lobby::Lobby {
+        use shibals_domain::friend_directory::{PlayerName, SummonerId};
+        use shibals_domain::lobby::{
+            Lobby, LobbyMember, LobbyMembers, PendingInvite, PendingInvites,
+        };
+
+        Lobby {
+            is_leader: true,
+            max_players: 5,
+            members: LobbyMembers::truncated_from([LobbyMember {
+                name: PlayerName::truncated("Yo#LAS"),
+                is_me: true,
+                is_leader: true,
+                positions: None,
+                summoner_id: SummonerId::from_lcu(11),
+            }]),
+            pending_invites: PendingInvites::truncated_from([PendingInvite {
+                name: PlayerName::new(),
+                state: shibals_domain::lobby::InviteState::Pending,
+                summoner_id: SummonerId::from_lcu(77),
+            }]),
+            ..Lobby::default()
+        }
+    }
+
+    fn friends_77() -> shibals_domain::friend_directory::FriendList {
+        use shibals_domain::friend_directory::{
+            Friend, FriendList, FriendStatus, PlayerName, SummonerId,
+        };
+
+        FriendList::truncated_from([Friend {
+            name: PlayerName::truncated("Amigo#LAS"),
+            status: FriendStatus::Available,
+            summoner_id: SummonerId::from_lcu(77).unwrap(),
+        }])
+    }
+
+    #[tokio::test]
+    async fn en_el_lobby_lo_lee_una_vez_lo_sigue_por_eventos_y_al_salir_lo_borra() {
+        let mut client = opened_in(GamePhase::Idle).await;
+        *client.lcu.lobby = Ok(Some(lobby_led_by_me()));
+
+        phase_changes_to(&mut client, GamePhase::Lobby).await;
+        let mut changed = lobby_led_by_me();
+        changed.can_search = true;
+        client
+            .handle(WatchInput::Lcu(Ok(LcuEvent::LobbyChanged(Some(Box::new(
+                changed,
+            ))))))
+            .await;
+        let in_lobby = client.status().lobby.clone();
+        phase_changes_to(&mut client, GamePhase::Idle).await;
+
+        assert_eq!(client.lcu.calls, vec![LcuCall::Lobby]);
+        assert!(in_lobby.unwrap().can_search);
+        assert_eq!(client.status().lobby, None);
+    }
+
+    #[tokio::test]
+    async fn un_evento_del_lobby_fuera_de_la_fase_se_ignora() {
+        let mut client = opened_in(GamePhase::ChampSelect).await;
+
+        client
+            .handle(WatchInput::Lcu(Ok(LcuEvent::LobbyChanged(Some(Box::new(
+                lobby_led_by_me(),
+            ))))))
+            .await;
+
+        assert_eq!(client.status().lobby, None);
+    }
+
+    #[tokio::test]
+    async fn load_lobby_options_pone_colas_y_amigos_y_nombra_las_invitaciones() {
+        use shibals_domain::agent_command::LobbyCommand;
+
+        let mut client = opened_in(GamePhase::Lobby).await;
+        *client.lcu.friends = Ok(friends_77());
+        client
+            .handle(WatchInput::Lcu(Ok(LcuEvent::LobbyChanged(Some(Box::new(
+                lobby_led_by_me(),
+            ))))))
+            .await;
+        let unnamed = client.status().lobby.clone().unwrap().pending_invites.len();
+
+        let reply = command(&mut client, AgentCommand::Lobby(LobbyCommand::LoadOptions)).await;
+
+        assert_eq!(reply.unwrap().result, Ok(()));
+        assert_eq!(unnamed, 0);
+        let options = client.status().lobby_options.clone().unwrap();
+        assert_eq!(options.friends.as_slice()[0].name.as_str(), "Amigo#LAS");
+        let invites = client.status().lobby.clone().unwrap().pending_invites;
+        assert_eq!(invites.as_slice()[0].name.as_str(), "Amigo#LAS");
+    }
+
+    #[tokio::test]
+    async fn en_la_champ_select_olvida_los_amigos_y_sus_ids_dejan_de_valer() {
+        use shibals_domain::agent_command::{FriendIds, LobbyCommand};
+
+        let mut client = opened_in(GamePhase::Lobby).await;
+        *client.lcu.friends = Ok(friends_77());
+        client
+            .handle(WatchInput::Lcu(Ok(LcuEvent::LobbyChanged(Some(Box::new(
+                lobby_led_by_me(),
+            ))))))
+            .await;
+        command(&mut client, AgentCommand::Lobby(LobbyCommand::LoadOptions)).await;
+        let id = client
+            .status()
+            .lobby_options
+            .clone()
+            .unwrap()
+            .friends
+            .as_slice()[0]
+            .friend_id;
+
+        phase_changes_to(&mut client, GamePhase::ChampSelect).await;
+        let options_in_champ_select = client.status().lobby_options.clone();
+        *client.lcu.lobby = Ok(Some(lobby_led_by_me()));
+        phase_changes_to(&mut client, GamePhase::Lobby).await;
+        client.lcu.calls.clear();
+        let reply = command(
+            &mut client,
+            AgentCommand::Lobby(LobbyCommand::InviteFriends(FriendIds::truncated_from([id]))),
+        )
+        .await;
+
+        assert_eq!(options_in_champ_select, None);
+        assert_eq!(reply.unwrap().result, Err(CommandError::FriendNotFound));
+        assert!(
+            !client
+                .lcu
+                .calls
+                .iter()
+                .any(|call| matches!(call, LcuCall::Invite(_)))
+        );
     }
 }

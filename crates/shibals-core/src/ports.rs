@@ -13,13 +13,18 @@ use shibals_domain::agent_command::{CommandError, CommandReply, CommandRequest};
 use shibals_domain::agent_settings::AutoAcceptSetting;
 use shibals_domain::champ_select::{AllowedChampions, ChampSelect};
 use shibals_domain::champion_id::ChampionId;
+use shibals_domain::custom_lobby_template::CustomLobbyRequest;
 use shibals_domain::device_token::DeviceToken;
+use shibals_domain::friend_directory::{FriendList, Invitees};
 use shibals_domain::game_phase::GamePhase;
 use shibals_domain::lcu_credentials::LcuCredentials;
 use shibals_domain::lcu_event::{LcuEvent, LcuTopic};
 use shibals_domain::link_messages::{AgentMessage, ServerMessage};
+use shibals_domain::lobby::Lobby;
 use shibals_domain::my_action::ActionKind;
 use shibals_domain::pairing::{PairingPoll, PairingTicket};
+use shibals_domain::position::PositionPair;
+use shibals_domain::queue_catalog::{QueueCatalog, QueueId};
 use shibals_domain::recommended_runes::{MapId, RecommendationKey, RecommendedRunes};
 use shibals_domain::rune_page::{RunePage, RunePageSlot, SummonerSpells};
 use shibals_domain::skins::{MySkins, SkinId};
@@ -226,6 +231,79 @@ pub trait LcuPort {
         &mut self,
         key: RecommendationKey,
     ) -> Result<RecommendedRunes, LcuError>;
+
+    /// Lee las colas disponibles del cliente. Se pide una vez por sesión del cliente (la
+    /// respuesta pesa ~155 KB).
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o la respuesta no es la lista de colas.
+    async fn queues(&mut self) -> Result<QueueCatalog, LcuError>;
+
+    /// Lee los amigos invitables (conectados en el cliente de LoL). Se pide solo cuando el
+    /// celular los pide: el agente no escucha los eventos del chat.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o la respuesta no es la lista de amigos.
+    async fn friends(&mut self) -> Result<FriendList, LcuError>;
+
+    /// Lee el lobby actual. Se pide al entrar a la fase y al conectar en el medio; después
+    /// llegan los eventos.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió. Sin lobby es `Ok(None)`.
+    async fn lobby(&mut self) -> Result<Option<Lobby>, LcuError>;
+
+    /// Crea el lobby de una cola. El core ya validó que esté entre las disponibles.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn create_lobby(&mut self, queue: QueueId) -> Result<(), LcuError>;
+
+    /// Crea una partida personalizada con una plantilla fija.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn create_custom_lobby(&mut self, request: CustomLobbyRequest) -> Result<(), LcuError>;
+
+    /// Elige las dos líneas del jugador en el lobby.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn set_positions(&mut self, positions: PositionPair) -> Result<(), LcuError>;
+
+    /// Invita a estos jugadores al lobby. Los `summonerId` salen del mapa de amigos del agente.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn invite(&mut self, invitees: Invitees) -> Result<(), LcuError>;
+
+    /// Empieza a buscar partida.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn start_matchmaking(&mut self) -> Result<(), LcuError>;
+
+    /// Cancela la búsqueda.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn stop_matchmaking(&mut self) -> Result<(), LcuError>;
+
+    /// Sale del lobby.
+    ///
+    /// # Errors
+    ///
+    /// Cualquier [`LcuError`] si el pedido no salió o el LCU lo rechazó.
+    async fn leave_lobby(&mut self) -> Result<(), LcuError>;
 
     /// Espera el próximo evento de los temas suscriptos. Sin sesión, espera para siempre.
     ///

@@ -4,10 +4,15 @@ use std::collections::VecDeque;
 
 use shibals_domain::champ_select::{AllowedChampions, ChampSelect};
 use shibals_domain::champion_id::ChampionId;
+use shibals_domain::custom_lobby_template::{CustomLobbyRequest, CustomLobbyTemplate};
+use shibals_domain::friend_directory::{FriendList, Invitees};
 use shibals_domain::game_phase::GamePhase;
 use shibals_domain::lcu_credentials::LcuCredentials;
 use shibals_domain::lcu_event::{LcuEvent, LcuTopic};
+use shibals_domain::lobby::Lobby;
 use shibals_domain::my_action::ActionKind;
+use shibals_domain::position::PositionPair;
+use shibals_domain::queue_catalog::{QueueCatalog, QueueId};
 use shibals_domain::recommended_runes::{MapId, RecommendationKey, RecommendedRunes};
 use shibals_domain::rune_page::{RunePage, RunePageSlot, SummonerSpells};
 use shibals_domain::skins::{MySkins, SkinId};
@@ -38,6 +43,16 @@ pub enum LcuCall {
     SelectSkin(SkinId),
     CurrentMap,
     RecommendedRunes(RecommendationKey),
+    Queues,
+    Friends,
+    Lobby,
+    CreateLobby(QueueId),
+    CreateCustomLobby(CustomLobbyTemplate),
+    SetPositions(PositionPair),
+    Invite(Invitees),
+    StartMatchmaking,
+    StopMatchmaking,
+    LeaveLobby,
 }
 
 /// LCU en memoria.
@@ -69,6 +84,12 @@ pub struct FakeLcu {
     pub map: Result<MapId, LcuError>,
     /// Lo que contesta `recommended_runes`.
     pub recommended: Result<RecommendedRunes, LcuError>,
+    /// Lo que contesta `queues`.
+    pub queues: Box<Result<QueueCatalog, LcuError>>,
+    /// Lo que contesta `friends`.
+    pub friends: Box<Result<FriendList, LcuError>>,
+    /// Lo que contesta `lobby`.
+    pub lobby: Box<Result<Option<Lobby>, LcuError>>,
 }
 
 impl FakeLcu {
@@ -88,6 +109,9 @@ impl FakeLcu {
             skins: Ok(MySkins::new()),
             map: Ok(MapId::SUMMONERS_RIFT),
             recommended: Ok(RecommendedRunes::new()),
+            queues: Box::new(Ok(QueueCatalog::default())),
+            friends: Box::new(Ok(FriendList::new())),
+            lobby: Box::new(Ok(None)),
         }
     }
 }
@@ -214,6 +238,57 @@ impl LcuPort for FakeLcu {
     ) -> Result<RecommendedRunes, LcuError> {
         self.calls.push(LcuCall::RecommendedRunes(key));
         self.recommended
+    }
+
+    async fn queues(&mut self) -> Result<QueueCatalog, LcuError> {
+        self.calls.push(LcuCall::Queues);
+        *self.queues
+    }
+
+    async fn friends(&mut self) -> Result<FriendList, LcuError> {
+        self.calls.push(LcuCall::Friends);
+        *self.friends
+    }
+
+    async fn lobby(&mut self) -> Result<Option<Lobby>, LcuError> {
+        self.calls.push(LcuCall::Lobby);
+        *self.lobby
+    }
+
+    async fn create_lobby(&mut self, queue: QueueId) -> Result<(), LcuError> {
+        self.calls.push(LcuCall::CreateLobby(queue));
+        self.command_result
+    }
+
+    async fn create_custom_lobby(&mut self, request: CustomLobbyRequest) -> Result<(), LcuError> {
+        self.calls
+            .push(LcuCall::CreateCustomLobby(request.template()));
+        self.command_result
+    }
+
+    async fn set_positions(&mut self, positions: PositionPair) -> Result<(), LcuError> {
+        self.calls.push(LcuCall::SetPositions(positions));
+        self.command_result
+    }
+
+    async fn invite(&mut self, invitees: Invitees) -> Result<(), LcuError> {
+        self.calls.push(LcuCall::Invite(invitees));
+        self.command_result
+    }
+
+    async fn start_matchmaking(&mut self) -> Result<(), LcuError> {
+        self.calls.push(LcuCall::StartMatchmaking);
+        self.command_result
+    }
+
+    async fn stop_matchmaking(&mut self) -> Result<(), LcuError> {
+        self.calls.push(LcuCall::StopMatchmaking);
+        self.command_result
+    }
+
+    async fn leave_lobby(&mut self) -> Result<(), LcuError> {
+        self.calls.push(LcuCall::LeaveLobby);
+        self.command_result
     }
 
     async fn next_event(&mut self) -> Result<LcuEvent, LcuError> {

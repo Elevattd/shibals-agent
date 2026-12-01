@@ -12,6 +12,8 @@ use shibals_domain::my_action::MyAction;
 
 use crate::apply_recommended_runes::{ApplyRecommendedRunesError, apply_recommended_runes};
 use crate::apply_rune_page::{ApplyRunePageError, apply_rune_page};
+use crate::lobby_command::run_lobby_command;
+use crate::lobby_memory::LobbyMemory;
 use crate::ports::{LcuError, LcuPort};
 use crate::select_skin::{SelectSkinError, select_skin};
 use crate::watch_client::AgentStatus;
@@ -25,11 +27,12 @@ use crate::watch_client::AgentStatus;
 /// [`CommandError::ChampionNotAllowed`] con un campeón que no se permite,
 /// [`CommandError::RunePagesFull`] si no hay lugar para la página "Shibals",
 /// [`CommandError::SkinNotOwned`] con una skin que no está desbloqueada,
-/// [`CommandError::RecommendationNotFound`] sin la recomendación pedida, o
-/// [`CommandError::LcuFailed`] si el LCU no lo hizo.
+/// [`CommandError::RecommendationNotFound`] sin la recomendación pedida, los del lobby (ver
+/// [`run_lobby_command`]), o [`CommandError::LcuFailed`] si el LCU no lo hizo.
 pub async fn run_client_command<L: LcuPort>(
     lcu: &mut L,
     status: &AgentStatus,
+    lobby: &mut LobbyMemory,
     command: AgentCommand,
 ) -> Result<(), CommandError> {
     if status.mode == AgentMode::Waiting {
@@ -74,6 +77,9 @@ pub async fn run_client_command<L: LcuPort>(
             return apply_recommended_runes(lcu, status.recommended_runes.as_ref(), index)
                 .await
                 .map_err(|error| recommendation_error_of(error, command));
+        }
+        AgentCommand::Lobby(command) => {
+            return run_lobby_command(lcu, status, lobby, command).await;
         }
     };
     done.map_err(|error| lcu_failure(error, command))
@@ -160,7 +166,8 @@ async fn my_allowed_action<L: LcuPort>(
     Ok(action)
 }
 
-const fn command_error_of(error: LcuError) -> CommandError {
+/// Lo que se le contesta al server cuando falla el LCU.
+pub(crate) const fn command_error_of(error: LcuError) -> CommandError {
     match error {
         LcuError::NotConnected | LcuError::Disconnected => CommandError::ClientClosed,
         LcuError::Unreachable | LcuError::Rejected | LcuError::UnexpectedResponse => {
@@ -183,10 +190,19 @@ mod tests {
     use shibals_domain::rune_page::{RunePage, SummonerSpells};
     use shibals_domain::skins::{MySkins, SkinId};
 
-    use super::run_client_command;
+    use crate::lobby_memory::LobbyMemory;
     use crate::ports::LcuError;
     use crate::test_support::fake_lcu::{FakeLcu, LcuCall};
     use crate::watch_client::AgentStatus;
+
+    /// `run_client_command` sin nada del lobby en memoria.
+    async fn run_client_command(
+        lcu: &mut FakeLcu,
+        status: &AgentStatus,
+        command: AgentCommand,
+    ) -> Result<(), CommandError> {
+        super::run_client_command(lcu, status, &mut LobbyMemory::new(1), command).await
+    }
 
     fn attentive_in(phase: GamePhase) -> AgentStatus {
         AgentStatus {

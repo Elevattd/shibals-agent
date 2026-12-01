@@ -66,7 +66,7 @@ pub fn refresh(app: &AppHandle) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
-    let agent = *app.state::<AgentState>().0.borrow();
+    let agent = app.state::<AgentState>().0.borrow().clone();
     let mode = agent.mode;
     let link = app.state::<LinkState>();
     let text = tooltip(

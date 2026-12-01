@@ -10,6 +10,8 @@ pub mod auto_accept;
 pub mod client_command;
 pub mod heartbeat_policy;
 pub mod link_supervisor;
+pub mod lobby_command;
+pub mod lobby_memory;
 pub mod pair_device;
 pub mod ports;
 pub mod race;
