@@ -1,6 +1,10 @@
 //! Actualizaciones firmadas: busca una versión nueva en el server, la baja, verifica
 //! la firma y la instala sola, fuera de partida.
 //!
+//! **Solo con el instalador.** Instalado desde la Microsoft Store (paquete MSIX), lo actualiza la
+//! Store: el agente no busca ni instala nada (la carpeta del paquete es de solo lectura y la
+//! Store no deja que una app se actualice por otro lado).
+//!
 //! Corre en el hilo del agente, al lado del vigilante y del canal (no suma hilos). Las reglas de
 //! cuándo (nunca en modo dormido; instalar solo con el cliente cerrado, sin lobby o en el lobby)
 //! son de [`update_policy`]. Además:
@@ -23,6 +27,7 @@ use shibals_core::update_policy::{CHECK_EVERY, may_check, may_install};
 use shibals_core::watch_client::AgentStatus;
 use shibals_link::server_url::ServerEndpoint;
 use shibals_win::dpapi_vault::DpapiVault;
+use shibals_win::packaging::{self, Packaging};
 use tauri::http::HeaderValue;
 use tauri::http::header::AUTHORIZATION;
 use tauri::{AppHandle, Url};
@@ -58,13 +63,17 @@ enum UpdateError {
     ForeignDownload(String),
 }
 
-/// Corre hasta que el agente termine. Si la dirección del server o la carpeta de datos no
-/// sirven, lo registra y no busca actualizaciones.
+/// Corre hasta que el agente termine. Instalado desde la Store, o si la dirección del server o
+/// la carpeta de datos no sirven, lo registra y no busca actualizaciones.
 pub async fn run(
     app: AppHandle,
     mut agent: watch::Receiver<AgentStatus>,
     mut link: watch::Receiver<Option<LinkStatus>>,
 ) {
+    if packaging::current() == Packaging::Packaged {
+        tracing::info!("instalado desde la Microsoft Store: las actualizaciones las hace la Store");
+        return;
+    }
     let Ok(endpoint) = server_config::resolve() else {
         tracing::warn!("sin dirección del server válida: no se buscan actualizaciones");
         return;
