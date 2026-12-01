@@ -1,0 +1,33 @@
+[package]
+name = "shibals-link"
+description = "Canal con shibals-server: vinculación por HTTP y WebSocket saliente con TLS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+shibals-domain = { workspace = true }
+shibals-core = { workspace = true }
+tokio = { workspace = true, features = ["net", "time", "sync", "macros", "io-util"] }
+tokio-rustls = { workspace = true }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+futures-util = { workspace = true, features = ["sink"] }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+webpki-roots = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+tracing = { workspace = true, features = ["std"] }
+secrecy = { workspace = true }
+zeroize = { workspace = true, features = ["alloc"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "net", "io-util"] }
+
+[lints]
+workspace = true

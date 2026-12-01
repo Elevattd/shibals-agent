@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Las ventanas de diagnóstico y de vinculación solo escuchan el estado del agente y lo piden.",
+  "windows": ["diagnostics", "pairing"],
+  "permissions": ["core:event:default"]
+}

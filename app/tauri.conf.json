@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Shibals",
+  "mainBinaryName": "shibals-agent",
+  "version": "../package.json",
+  "identifier": "ar.shibals.agent",
+  "build": {
+    "frontendDist": "../ui/dist",
+    "devUrl": "http://localhost:5191",
+    "beforeDevCommand": { "script": "npm run dev", "cwd": "../ui" },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../ui" }
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "publisher": "Shibals",
+    "shortDescription": "Agente de PC de Shibals Lobby",
+    "longDescription": "Conecta el cliente de League of Legends con el celular. Duerme durante la partida.",
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "nsis/header.bmp",
+        "sidebarImage": "nsis/sidebar.bmp",
+        "installerHooks": "nsis/hooks.nsh",
+        "compression": "lzma"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ2QzA0MTYxRENEQkI3MzAKUldRd3Q5dmNZVUhBMW40R3JGbG9CYnNLZlZnTFBRVWhUSVZRUXlMYmE5dDdHcGpQd3J4c2VtNFUK",
+      "requireSignedVersion": true,
+      "dangerousInsecureTransportProtocol": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

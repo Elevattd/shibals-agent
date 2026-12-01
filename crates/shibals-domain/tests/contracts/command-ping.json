@@ -1,0 +1,7 @@
+{
+  "type": "command",
+  "commandId": "7f9c2b1e-4d3a-4e5f-9a8b-1c2d3e4f5a6b",
+  "command": {
+    "type": "ping"
+  }
+}

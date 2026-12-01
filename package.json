@@ -1,0 +1,25 @@
+{
+  "name": "shibals-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agente de PC de Shibals Lobby: habla con el cliente de League of Legends y duerme durante la partida.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "npm --prefix ui run build && cargo build --release -p shibals-agent",
+    "tauri": "tauri",
+    "release": "node scripts/release.mjs",
+    "release:from-ci": "node scripts/release-from-ci.mjs",
+    "release:upload": "node scripts/release-upload.mjs",
+    "verify": "npm run verify:rust && npm run verify:scripts && npm run verify:ui",
+    "verify:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo deny check",
+    "verify:ui": "npm --prefix ui run verify",
+    "verify:scripts": "node --test \"scripts/test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

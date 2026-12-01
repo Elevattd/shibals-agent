@@ -1,0 +1,89 @@
+{
+  "actions": [
+    [
+      {
+        "actorCellId": 0,
+        "championId": 222,
+        "completed": true,
+        "id": 1,
+        "isAllyAction": true,
+        "isInProgress": false,
+        "pickTurn": 1,
+        "type": "pick"
+      }
+    ]
+  ],
+  "allowBattleBoost": false,
+  "allowDuplicatePicks": false,
+  "allowLockedEvents": false,
+  "allowRerolling": false,
+  "allowSkinSelection": true,
+  "bans": {
+    "myTeamBans": [],
+    "numBans": 10,
+    "theirTeamBans": []
+  },
+  "benchChampions": [],
+  "benchEnabled": false,
+  "boostableSkinCount": 1,
+  "chatDetails": {
+    "mucJwtDto": {
+      "channelClaim": "",
+      "domain": "",
+      "jwt": "",
+      "targetRegion": ""
+    },
+    "multiUserChatId": "00000000-sala",
+    "multiUserChatPassword": ""
+  },
+  "counter": 12,
+  "gameId": 0,
+  "hasSimultaneousBans": false,
+  "hasSimultaneousPicks": false,
+  "isCustomGame": true,
+  "isLegacyChampSelect": false,
+  "isSpectating": false,
+  "localPlayerCellId": 0,
+  "lockedEventIndex": -1,
+  "myTeam": [
+    {
+      "assignedPosition": "",
+      "cellId": 0,
+      "championId": 222,
+      "championPickIntent": 0,
+      "gameName": "JUGADOR",
+      "internalName": "",
+      "isHumanoid": false,
+      "nameVisibilityType": "VISIBLE",
+      "obfuscatedPuuid": "",
+      "obfuscatedSummonerId": 0,
+      "pickMode": 0,
+      "pickTurn": 0,
+      "playerAlias": "",
+      "playerType": "PLAYER",
+      "puuid": "00000000-0000-0000-0000-000000000000",
+      "selectedSkinId": 222000,
+      "spell1Id": 4,
+      "spell2Id": 14,
+      "summonerId": 1000,
+      "tagLine": "TAG",
+      "team": 1,
+      "wardSkinId": -1
+    }
+  ],
+  "pickOrderSwaps": [],
+  "positionSwaps": [],
+  "recoveryCounter": 0,
+  "rerollsRemaining": 0,
+  "showQuitButton": false,
+  "skipChampionSelect": false,
+  "theirTeam": [],
+  "timer": {
+    "adjustedTimeLeftInPhase": 0,
+    "internalNowInEpoch": 1764475200000,
+    "isInfinite": true,
+    "phase": "FINALIZATION",
+    "totalTimeInPhase": 30000
+  },
+  "trades": []
+}

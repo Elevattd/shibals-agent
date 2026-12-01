@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/shibals-domain",
+  "crates/shibals-core",
+  "crates/shibals-lcu",
+  "crates/shibals-link",
+  "crates/shibals-win",
+  "app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+rust-version = "1.100"
+
+# Versiones exactas, sin features por defecto: cada crate pide solo lo
+# que usa.
+[workspace.dependencies]
+shibals-domain = { path = "crates/shibals-domain" }
+shibals-core = { path = "crates/shibals-core" }
+shibals-lcu = { path = "crates/shibals-lcu" }
+shibals-link = { path = "crates/shibals-link" }
+shibals-win = { path = "crates/shibals-win" }
+
+tokio = { version = "=1.54.1", default-features = false }
+tokio-tungstenite = { version = "=0.30.0", default-features = false }
+tokio-rustls = { version = "=0.26.6", default-features = false }
+rustls = { version = "=0.23.46", default-features = false }
+rustls-webpki = { version = "=0.103.17", default-features = false }
+webpki-roots = { version = "=1.0.12", default-features = false }
+futures-util = { version = "=0.3.34", default-features = false }
+hyper = { version = "=1.13.0", default-features = false }
+hyper-util = { version = "=0.1.21", default-features = false }
+http-body-util = { version = "=0.1.5", default-features = false }
+serde = { version = "=1.0.229", default-features = false }
+serde_json = { version = "=1.0.154", default-features = false }
+thiserror = { version = "=2.0.21", default-features = false }
+secrecy = { version = "=0.10.3", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false }
+tracing = { version = "=0.1.44", default-features = false }
+tracing-subscriber = { version = "=0.3.23", default-features = false }
+tracing-appender = { version = "=0.2.5", default-features = false }
+windows = { version = "=0.62.2", default-features = false }
+notify = { version = "=9.0.0", default-features = false }
+base64 = { version = "=0.23.1", default-features = false }
+tauri = { version = "=2.12.7", default-features = false }
+tauri-build = { version = "=2.7.6", default-features = false }
+# Instalador, arranque con Windows y actualizaciones firmadas.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false }
+tauri-plugin-single-instance = { version = "=2.5.5", default-features = false }
+proptest = { version = "=1.12.0", default-features = false }
+
+# Lints de todo el workspace. `unsafe_code` no va acá: cada crate pone
+# `#![forbid(unsafe_code)]` salvo `shibals-win`, el único que lo necesita.
+[workspace.lints.rust]
+missing_docs = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"
+undocumented_unsafe_blocks = "deny"
+# El runtime es `current_thread`: ningún futuro cruza hilos, no hace falta `Send`.
+future_not_send = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

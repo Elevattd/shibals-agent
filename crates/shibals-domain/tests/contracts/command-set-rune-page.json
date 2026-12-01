@@ -1,0 +1,20 @@
+{
+  "type": "command",
+  "commandId": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+  "command": {
+    "type": "set-rune-page",
+    "primaryStyleId": 8000,
+    "subStyleId": 8300,
+    "selectedPerkIds": [
+      8005,
+      9111,
+      9104,
+      8014,
+      8347,
+      8304,
+      5008,
+      5008,
+      5001
+    ]
+  }
+}

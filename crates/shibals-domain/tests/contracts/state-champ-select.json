@@ -1,0 +1,102 @@
+{
+  "type": "state",
+  "clientState": "open",
+  "phase": "ChampSelect",
+  "champSelect": {
+    "stage": "picks",
+    "timeLeftMs": 27450,
+    "myCellId": 2,
+    "myAction": {
+      "type": "pick",
+      "championId": 103
+    },
+    "myTeam": [
+      {
+        "cellId": 0,
+        "position": "top",
+        "championId": 86,
+        "pickState": "locked"
+      },
+      {
+        "cellId": 1,
+        "position": "jungle",
+        "championId": 64,
+        "pickState": "locked"
+      },
+      {
+        "cellId": 2,
+        "position": "middle",
+        "championId": 103,
+        "pickState": "hovering"
+      },
+      {
+        "cellId": 3,
+        "position": "bottom",
+        "championId": 222,
+        "pickState": "intent"
+      },
+      {
+        "cellId": 4,
+        "position": "utility",
+        "championId": null,
+        "pickState": "none"
+      }
+    ],
+    "theirTeam": [
+      {
+        "cellId": 5,
+        "position": null,
+        "championId": 157,
+        "pickState": "locked"
+      },
+      {
+        "cellId": 6,
+        "position": null,
+        "championId": 238,
+        "pickState": "locked"
+      },
+      {
+        "cellId": 7,
+        "position": null,
+        "championId": null,
+        "pickState": "none"
+      },
+      {
+        "cellId": 8,
+        "position": null,
+        "championId": null,
+        "pickState": "none"
+      },
+      {
+        "cellId": 9,
+        "position": null,
+        "championId": null,
+        "pickState": "none"
+      }
+    ],
+    "bans": {
+      "myTeam": [
+        145,
+        777
+      ],
+      "theirTeam": [
+        11
+      ]
+    },
+    "allowedChampionIds": [
+      1,
+      22,
+      51,
+      99,
+      103,
+      117,
+      202,
+      245,
+      267,
+      412
+    ],
+    "mySkins": [],
+    "selectedSkinId": null,
+    "recommendedRunes": []
+  }
+}

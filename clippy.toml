@@ -1,0 +1,8 @@
+# En los tests se permite lo que en producción está prohibido.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# Nombres propios que aparecen en la documentación y no son código.
+doc-valid-idents = ["LoL", "EcoQoS", "WebSocket", "WebView2", ".."]

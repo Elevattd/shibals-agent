@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "signCommand": {
+        "cmd": "pwsh",
+        "args": ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-File", "../scripts/signpath-sign.ps1", "-Path", "%1"]
+      }
+    }
+  }
+}

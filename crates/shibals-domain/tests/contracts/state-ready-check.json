@@ -1,0 +1,9 @@
+{
+  "type": "state",
+  "clientState": "open",
+  "phase": "ReadyCheck",
+  "readyCheck": {
+    "playerResponse": "None",
+    "secondsLeft": 9
+  }
+}

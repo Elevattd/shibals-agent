@@ -1,0 +1,9 @@
+{
+  "type": "command",
+  "commandId": "3b1d2c4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "command": {
+    "type": "set-summoner-spells",
+    "spell1Id": 4,
+    "spell2Id": 14
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "command",
+  "commandId": "5d2e7f3b-9a1c-4b8d-8e6f-3a7b8c9d0e1f",
+  "command": {
+    "type": "lock-champion",
+    "championId": 103
+  }
+}

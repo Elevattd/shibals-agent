@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+target/
+.env
+*.log
+release/
+out/
+app/gen/
+signing/

@@ -1,0 +1,8 @@
+{
+  "type": "command",
+  "commandId": "3b1d6c2a-8e4f-4a7b-9c5d-2e6f7a8b9c0d",
+  "command": {
+    "type": "hover-champion",
+    "championId": 103
+  }
+}

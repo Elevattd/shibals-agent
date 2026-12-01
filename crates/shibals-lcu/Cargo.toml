@@ -1,0 +1,36 @@
+[package]
+name = "shibals-lcu"
+description = "Adaptador del LCU: lockfile, TLS de Riot, HTTPS y WebSocket WAMP."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+shibals-domain = { workspace = true }
+shibals-core = { workspace = true }
+tokio = { workspace = true, features = ["net", "time", "sync", "macros"] }
+tokio-rustls = { workspace = true }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+futures-util = { workspace = true, features = ["sink"] }
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+rustls-webpki = { workspace = true, features = ["std"] }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std", "raw_value"] }
+thiserror = { workspace = true, features = ["std"] }
+tracing = { workspace = true, features = ["std"] }
+notify = { workspace = true }
+base64 = { workspace = true, features = ["alloc"] }
+secrecy = { workspace = true }
+zeroize = { workspace = true, features = ["alloc"] }
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

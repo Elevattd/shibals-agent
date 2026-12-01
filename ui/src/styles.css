@@ -1,0 +1,160 @@
+/* Mismos tonos que la PWA (shibals-web/src/styles/tokens.css): fondo casi negro, acento dorado. */
+:root {
+  --bg: #0b0d12;
+  --surface: #151924;
+  --text: #e8e6e1;
+  --muted: #8a8f9c;
+  --accent: #c8aa6e;
+  --waiting: #808080;
+  --attentive: #2ecc71;
+  --asleep: #186e3e;
+  color-scheme: dark;
+  font-family: system-ui, 'Segoe UI', sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.diagnostics,
+.pairing {
+  padding: 20px 24px;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.05rem;
+  color: var(--accent);
+}
+
+.status {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 16px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.status dt {
+  color: var(--muted);
+}
+
+.status dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.dot-waiting {
+  background: var(--waiting);
+}
+
+.dot-attentive {
+  background: var(--attentive);
+}
+
+.dot-asleep {
+  background: var(--asleep);
+}
+
+.skeleton {
+  display: inline-block;
+  width: 140px;
+  height: 1em;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--surface), #222838, var(--surface));
+  background-size: 200% 100%;
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.pairing .note {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.pairing .note strong {
+  color: var(--text);
+}
+
+.code-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.code-card .note {
+  margin: 0;
+}
+
+.code {
+  margin: 4px 0 8px;
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 2.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  user-select: all;
+}
+
+.code-card button {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.code-card button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.skeleton-code {
+  width: 220px;
+  height: 2.6rem;
+  margin: 4px 0 8px;
+}
+
+.skeleton-button {
+  width: 160px;
+  height: 2.2rem;
+}
+
+[role='alert'] {
+  margin: 8px 0 0;
+  color: #e5746f;
+}
