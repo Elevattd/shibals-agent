@@ -78,12 +78,11 @@ Todos los cambios notables de `shibals-agent` (el agente de PC) se anotan acá. 
   `apply-recommended-runes { index }`: escribe en "Shibals" la recomendación de su propio estado
   (sin tocar los hechizos); sin esa recomendación contesta `recommendation-not-found`.
 - Código abierto con licencia MIT.
-- Instalador firmado para Windows (editor "SignPath Foundation"): se compila y se firma en GitHub
-  Actions con SignPath (el agente, el desinstalador, los plugins de NSIS y el instalador), así
-  Smart App Control no lo bloquea. Free code signing provided by SignPath.io, certificate by
-  SignPath Foundation.
-- `npm run release:from-ci -- <instalador>`: comprueba la firma de Windows, la versión y el
-  tamaño del instalador firmado en CI, lo firma para el updater y arma `release\<versión>\`.
+- Paquete MSIX para la Microsoft Store (`npm run msix` y el workflow `release`): lo firma
+  Microsoft al publicarlo, así Windows no avisa ni lo bloquea (SmartScreen, Smart App Control), y
+  la Store lo actualiza. Instalado desde la Store, arranca con Windows por la tarea de inicio
+  del paquete (la bandeja la prende y la apaga) y no usa su propio updater. Sin la identidad de
+  la Store, `npm run msix` arma un paquete de prueba local.
 - Workflow `verify` en GitHub (cada push y PR) y tests de los scripts de publicación en
   `npm run verify`.
 

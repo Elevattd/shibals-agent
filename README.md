@@ -37,12 +37,13 @@ Solo ejecuta una **lista blanca** de comandos tipados (`AgentCommand` en
   un id opaco al azar).
 - No manda telemetría: solo habla con el cliente de LoL y con el server para el que se compiló.
 
-## Firma de código
+Política de privacidad: [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). Los instaladores publicados se compilan en GitHub
-Actions desde este repo y los firma SignPath (editor: **SignPath Foundation**); ver
-[`docs/CODE_SIGNING_POLICY.md`](docs/CODE_SIGNING_POLICY.md).
+## Cómo se instala
+
+Desde la **Microsoft Store**: el paquete MSIX lo firma Microsoft al publicarlo, así que Windows
+no avisa (SmartScreen) ni lo bloquea (Smart App Control), y la Store lo mantiene actualizado.
+También hay un instalador NSIS sin firma de Windows, para instalarlo a mano (ver "Instalador").
 
 ## Requisitos
 
@@ -94,6 +95,15 @@ acción del jugador y valida contra la lista de permitidos del LCU), `set-summon
 del jugador**; sin lugar contesta `rune-pages-full`), `select-skin` (solo ids desbloqueados) y
 `apply-recommended-runes` (una de las recomendadas que el agente ya leyó del cliente).
 
+**Microsoft Store (MSIX).** `npm run msix` compila el agente y arma
+`target\msix\Shibals_<versión>.0_x64.msix` con el manifiesto de `app/msix/AppxManifest.xml` y
+los logos de `app/msix/Assets/` (los dibuja `scripts/generate-icon.mjs`). El paquete es una app de
+escritorio común (`runFullTrust`) y arranca con Windows por la tarea de inicio `ShibalsStartup`
+del manifiesto (activada por defecto; la bandeja la prende y la apaga, y Windows la muestra en el
+Administrador de tareas → Aplicaciones de inicio). Instalado así, el agente **no usa su updater**:
+lo actualiza la Store. Lo que escribe en `%LOCALAPPDATA%` queda en la carpeta privada del paquete,
+y desinstalarlo lo borra.
+
 **Instalador.** `Shibals-Setup-<versión>.exe` (NSIS, < 10 MB), en castellano y **por usuario**
 (`%LOCALAPPDATA%\Shibals`, sin administrador). Queda arrancando con Windows (valor `Shibals` de
 `HKCU\…\Run`, con la ruta entre comillas). Si falta WebView2, baja su instalador chico de
@@ -108,39 +118,42 @@ queda en el log: aunque alguien tomara el server, no podría mandar un `.exe` tr
 
 ## Publicar una versión
 
-Hay **dos firmas**: la de **Windows** (Authenticode, la hace SignPath en GitHub Actions) y la del
-**updater** (una clave Ed25519 propia que vive solo en la PC de quien publica). Van en ese orden:
-Authenticode cambia los bytes, así que la del updater se hace sobre el instalador ya firmado. La
-clave del updater **nunca** va a GitHub.
+### En la Microsoft Store
 
 1. Subí `version` en `package.json` y en `Cargo.toml` (`[workspace.package]`, tienen que
-   coincidir) y anotá los cambios en el changelog (las notas salen de esa sección o de
-   `[Sin publicar]`). Commit, push y un tag `v<versión>` (o "Run workflow" a mano).
-2. El workflow **release** compila en `windows-latest` y pide tres firmas a SignPath (el agente y
-   los plugins de NSIS; el desinstalador; el instalador), cada una con aprobación manual. Al final
-   verifica que todo esté firmado por SignPath Foundation y deja el artifact
-   `Shibals-Setup-<versión>`.
-3. Bajá el artifact y, en una terminal (las variables viven solo en esa sesión):
+   coincidir; la Store pide x.y.z sin sufijos y siempre más alta que la anterior) y anotá los
+   cambios en el changelog. Commit, push y un tag `v<versión>` (o "Run workflow" a mano).
+2. El workflow **release** compila en `windows-latest` y deja el artifact
+   `Shibals_<versión>.0_x64` con el `.msix`. Necesita las variables del repo
+   `SHIBALS_SERVER_URL` y `SHIBALS_MSIX_IDENTITY_NAME`, `SHIBALS_MSIX_PUBLISHER` y
+   `SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME` (Partner Center → la app → Identidad del producto).
+3. En Partner Center: la app → nuevo envío → **Paquetes** → subí el `.msix` → enviar a
+   certificación. La Store lo firma y, cuando lo aprueba, lo actualiza sola en cada PC.
+
+Lo mismo en la PC: `npm run msix` con esas cuatro variables en la terminal. **Para probarlo antes
+de subirlo**, sin las variables `SHIBALS_MSIX_*` arma un paquete de prueba
+(`…_x64-dev.msix`, identidad `Shibals.Dev`) que se instala con el **Modo de desarrollador** de
+Windows activado: `Add-AppxPackage -Register target\msix\layout\AppxManifest.xml`.
+
+### Instalador para instalar a mano
+
+Firmado solo para el **updater** (una clave Ed25519 propia que vive solo en la PC de quien
+publica; **nunca** va a GitHub), sin firma de Windows: Smart App Control lo bloquea y SmartScreen
+avisa.
 
 ```powershell
-$env:SHIBALS_SERVER_URL = 'https://<host del server>'   # la misma de la variable del repo
+$env:SHIBALS_SERVER_URL = 'https://<host del server>'
 $env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\shibals.key"
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de la clave' -AsSecureString)).Password
-npm run release:from-ci -- "$env:USERPROFILE\Downloads\Shibals-Setup-<versión>.exe"
-$env:DOWNLOADS_DIR = 'C:\ruta\a\downloads' ; npm run release:upload
+npm run release
+$env:DOWNLOADS_DIR = 'C:
+uta\downloads' ; npm run release:upload
 ```
 
-`release:from-ci` corta si el instalador no tiene firma de Windows `Valid` de **SignPath
-Foundation**, si su versión no es la de `package.json`, si pesa 10 MB o más, o si falta la clave
-del updater. Si está todo bien, lo firma para el updater (`--app-version`) y arma
-`release\<versión>\` con el `.exe`, el `.sig` y el `latest.json`. `release:upload` los copia a
-`DOWNLOADS_DIR` (la carpeta que sirve el server), con el `latest.json` al final.
-
-**Para pruebas**, `npm run release` (mismas variables) compila y firma todo en la PC, **sin**
-firma de Windows: Smart App Control lo bloquea y SmartScreen avisa.
-
-**SmartScreen** puede seguir avisando con el instalador firmado los primeros días, hasta que
-junte reputación.
+`release` corta si la versión de `package.json` y `Cargo.toml` no coinciden, si el instalador
+pesa 10 MB o más, o si falta la clave del updater, y arma `release\<versión>\` con el `.exe`, el
+`.sig` y el `latest.json`. `release:upload` los copia a `DOWNLOADS_DIR` (la carpeta que sirve el
+server), con el `latest.json` al final.
 
 ### Clave del updater (una sola vez)
 
@@ -153,18 +166,11 @@ en `app/tauri.conf.json` (`plugins.updater.pubkey`). **La privada nunca va al re
 PC**: respaldo de la clave y la contraseña fuera de la PC. Si se pierden, las PCs no aceptan más
 actualizaciones y hay que reinstalar a mano con una clave nueva.
 
-### GitHub y SignPath (una sola vez)
+### GitHub (una sola vez)
 
-En el repo, Settings → Secrets and variables → Actions:
-
-- **Secret** `SIGNPATH_API_TOKEN`.
-- **Variables** `SHIBALS_SERVER_URL` (queda dentro del binario, no es secreta),
-  `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` y
-  `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`.
-
-En SignPath, la configuración de artifact es
-[`docs/signpath-artifact-configuration.xml`](docs/signpath-artifact-configuration.xml) y el
-proyecto se vincula al repo con el *trusted build system* de GitHub.
+En el repo, Settings → Secrets and variables → Actions → **Variables** (ninguna es secreta):
+`SHIBALS_SERVER_URL` (queda dentro del binario) y las tres de la identidad de la Store
+(`SHIBALS_MSIX_IDENTITY_NAME`, `SHIBALS_MSIX_PUBLISHER` y `SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME`).
 
 ## Comandos
 
@@ -173,11 +179,11 @@ proyecto se vincula al repo con el *trusted build system* de GitHub.
 | `npm run dev` | `tauri dev`: agente + `ui/` con recarga |
 | `npm run build` | Compila la `ui/` y el `.exe` de release, sin instalador |
 | `npm run verify` | `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo deny`, los tests de `scripts/` y el verify de la `ui/` (también en GitHub, `verify.yml`) |
-| `npm run release:from-ci -- <instalador>` | Valida el instalador firmado en CI, lo firma para el updater y arma `release\<versión>\` |
-| `npm run release` | Para pruebas: instalador sin firma de Windows, `.sig` y `latest.json` |
+| `npm run msix` | Paquete MSIX de la Store en `target\msix\` (sin las variables `SHIBALS_MSIX_*`, uno de prueba local) |
+| `npm run release` | Instalador sin firma de Windows, `.sig` y `latest.json`, para instalar a mano |
 | `npm run release:upload` | Copia esa versión a `DOWNLOADS_DIR` |
 | `npm run tauri signer generate -- -w <archivo>` | Genera la clave del updater |
-| `node scripts/generate-icon.mjs` | Vuelve a dibujar `app/icons/icon.ico` |
+| `node scripts/generate-icon.mjs` | Vuelve a dibujar `app/icons/icon.ico` y los logos de `app/msix/Assets/` |
 | `node scripts/generate-installer-images.mjs` | Vuelve a dibujar `app/nsis/header.bmp` (150×57) y `sidebar.bmp` (164×314), reemplazables por BMP de 24 bits del mismo tamaño |
 
 ## Variables de entorno
@@ -187,10 +193,12 @@ proyecto se vincula al repo con el *trusted build system* de GitHub.
 | `SHIBALS_LOG` | `debug` para logs detallados (incluye cuánto tarda cada evento). Por defecto `info` |
 | `LCU_TEST` | `1` para correr los tests de integración contra el cliente de LoL abierto |
 | `SHIBALS_SERVER_URL` | Dirección del server (`https://host`). Por defecto, `http://localhost:8100` (o la fijada al compilar con la misma variable). `http://` solo se acepta para esta misma PC |
-| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Solo para `npm run release` y `release:from-ci`, en la terminal. Nunca en un archivo del repo |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Solo para `npm run release`, en la terminal. Nunca en un archivo del repo |
+| `SHIBALS_MSIX_IDENTITY_NAME`, `SHIBALS_MSIX_PUBLISHER`, `SHIBALS_MSIX_PUBLISHER_DISPLAY_NAME` | Solo para `npm run msix`: la identidad del paquete que da Partner Center |
 | `DOWNLOADS_DIR` | Solo para `npm run release:upload`: adónde copiar la versión |
 
-Logs: `%LOCALAPPDATA%\Shibals\logs` (rotación diaria, 3 archivos, 1 MB por día como mucho).
+Logs: `%LOCALAPPDATA%\Shibals\logs` (instalado desde la Store, dentro de la carpeta privada del
+paquete: `%LOCALAPPDATA%\Packages\<paquete>\LocalCache\Local\Shibals\logs`; rotación diaria, 3 archivos, 1 MB por día como mucho).
 Nunca incluyen la clave del LCU ni el token de la PC.
 
 ## Estructura
@@ -201,8 +209,8 @@ Nunca incluyen la clave del LCU ni el token de la PC.
 | `crates/shibals-core` | Casos de uso (`watch_client`, `link_supervisor`, `pair_device`…) y puertos como traits |
 | `crates/shibals-lcu` | Lockfile, TLS de Riot, HTTPS y WebSocket WAMP: los endpoints del LCU viven solo acá |
 | `crates/shibals-link` | Canal con el server: vinculación por HTTP y WebSocket con TLS |
-| `crates/shibals-win` | Modo eficiencia, memoria, procesos, DPAPI, abrir el navegador y arrancar con Windows (único crate con `unsafe`) |
-| `app/` | Tauri: bandeja, ventanas, updater, logs y composición. `app/nsis/`: imágenes y pasos propios del instalador |
+| `crates/shibals-win` | Modo eficiencia, memoria, procesos, DPAPI, abrir el navegador, arrancar con Windows y si vino de la Store (único crate con `unsafe`) |
+| `app/` | Tauri: bandeja, ventanas, updater, logs y composición. `app/msix/`: manifiesto y logos del paquete de la Store; `app/nsis/`: imágenes y pasos propios del instalador |
 | `ui/` | Las ventanitas (React + TS) |
-| `scripts/` | Publicar versiones (`release*.mjs`), el `signCommand` de CI y la verificación de firmas (`*.ps1`) |
-| `.github/` | Workflows `verify` (cada push y PR) y `release` (compilar y firmar con SignPath) |
+| `scripts/` | Publicar versiones (`msix*.mjs` para la Store, `release*.mjs` para el instalador) y dibujar el ícono |
+| `.github/` | Workflows `verify` (cada push y PR) y `release` (arma el `.msix` de la Store) |

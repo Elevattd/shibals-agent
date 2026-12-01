@@ -79,12 +79,11 @@ All notable changes to `shibals-agent` (the PC agent) are recorded here. The for
   state into "Shibals" (summoner spells untouched); without that recommendation it answers
   `recommendation-not-found`.
 - Open source under the MIT license.
-- Signed Windows installer (publisher "SignPath Foundation"): built and signed on GitHub Actions
-  with SignPath (the agent, the uninstaller, the NSIS plugins and the installer), so Smart App
-  Control no longer blocks it. Free code signing provided by SignPath.io, certificate by SignPath
-  Foundation.
-- `npm run release:from-ci -- <installer>`: checks the Windows signature, version and size of the
-  CI-signed installer, signs it for the updater and builds `release\<version>\`.
+- MSIX package for the Microsoft Store (`npm run msix` and the `release` workflow): Microsoft
+  signs it when it is published, so Windows neither warns about it nor blocks it (SmartScreen,
+  Smart App Control), and the Store keeps it updated. Installed from the Store, it starts with
+  Windows through the package startup task (the tray turns it on and off) and does not use its
+  own updater. Without the Store identity, `npm run msix` builds a local test package.
 - `verify` workflow on GitHub (every push and PR) and tests for the release scripts in
   `npm run verify`.
 
