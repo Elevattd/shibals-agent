@@ -1,4 +1,4 @@
-//! Arrancar con Windows: el valor `Shibals` de
+//! Arrancar con Windows instalado con el instalador: el valor `Shibals` de
 //! `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, con la ruta del `.exe` **entre
 //! comillas**.
 //!

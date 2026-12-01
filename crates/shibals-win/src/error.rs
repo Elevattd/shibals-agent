@@ -25,6 +25,12 @@ pub enum WinError {
     /// La ruta del `.exe` es más larga de lo que admite el registro.
     #[error("la ruta del programa es demasiado larga")]
     PathTooLong,
+    /// El usuario apagó el arranque con Windows desde Windows (Administrador de tareas): la app
+    /// no lo puede volver a prender.
+    #[error(
+        "el arranque con Windows se apagó desde Windows: prendelo desde el Administrador de tareas"
+    )]
+    StartupDisabledByUser,
 }
 
 impl WinError {
