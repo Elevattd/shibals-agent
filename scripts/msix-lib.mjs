@@ -3,8 +3,8 @@
 // cortan con un ReleaseError, que el script muestra.
 import { ReleaseError } from './release-lib.mjs';
 
-/** Nombre visible de la app (menú Inicio, Store, Administrador de tareas). */
-export const DISPLAY_NAME = 'Shibals';
+/** Nombre visible de la app (menú Inicio, Administrador de tareas): el que se reservó en la Store. */
+export const DISPLAY_NAME = 'Shibals Lobby';
 
 /**
  * Identidad para probar en esta PC, sin cuenta de la Store. El OID del editor marca el paquete

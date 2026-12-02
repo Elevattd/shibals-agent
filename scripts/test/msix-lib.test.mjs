@@ -57,7 +57,7 @@ describe('renderManifest', () => {
     assert.match(text, /Name="12345Shibals\.Shibals"/);
     assert.match(text, /Publisher="CN=1A2B3C4D-0000-1111-2222-333344445555"/);
     assert.match(text, /Version="0\.1\.0\.0"/);
-    assert.match(text, /<DisplayName>Shibals<\/DisplayName>/);
+    assert.match(text, /<DisplayName>Shibals Lobby<\/DisplayName>/);
     assert.match(text, /TaskId="ShibalsStartup"/);
     assert.doesNotMatch(text.replaceAll(/<!--[\s\S]*?-->/g, ''), /\{\{/);
   });
